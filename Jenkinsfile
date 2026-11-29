@@ -1,7 +1,7 @@
 pipeline {
     agent any
     environment {
-        IMAGE_NAME = 'devOp-project'
+        IMAGE_NAME = 'devop-project'
         CONTAINER_NAME = 'cd/ci-container'
         APP_PORT = '8081'
     }
