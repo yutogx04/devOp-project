@@ -1,3 +1,8 @@
+-- ============================================================
+-- MLOps Platform – PostgreSQL initialization script
+-- Executed once when the postgres container is first created.
+-- ============================================================
+
 CREATE TABLE IF NOT EXISTS models (
     id         SERIAL PRIMARY KEY,
     name       VARCHAR(100) NOT NULL,
