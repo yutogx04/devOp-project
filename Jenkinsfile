@@ -13,12 +13,12 @@ pipeline {
         }
         stage('Build') {
             steps {
-                sh 'docker build -t {IMAGE_NAME} {BUILD_NUMBER} .'
+                sh 'docker build -t {IMAGE_NAME}:{BUILD_NUMBER} .'
             }
         }
         stage('Test') {
             steps {
-                sh 'docker run --rm {IMAGE_NAME} {BUILD_NUMBER} pytest -v' 
+                sh 'docker run --rm {IMAGE_NAME}:{BUILD_NUMBER} pytest -v' 
             }
         }
         stage('Deploy') {
