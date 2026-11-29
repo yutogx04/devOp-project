@@ -25,8 +25,3 @@ CREATE TABLE IF NOT EXISTS predictions (
 
 CREATE INDEX IF NOT EXISTS idx_predictions_created_at ON predictions (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_predictions_model_id   ON predictions (model_id);
-
--- Seed the default Iris model
-INSERT INTO models (name, version, n_features)
-VALUES ('iris_rf', '1.0.0', 4)
-ON CONFLICT (name, version) DO NOTHING;
