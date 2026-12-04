@@ -1,9 +1,18 @@
 # ── Stage 1: build dependencies ──────────────────────────────────
 FROM python:3.12-slim AS builder
 
+# Use PyPI by default; override with --build-arg PIP_INDEX_URL=... behind a mirror/proxy.
+ARG PIP_INDEX_URL=https://pypi.org/simple
+
 WORKDIR /build
 COPY requirements.txt .
-RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+RUN pip install \
+        --no-cache-dir \
+        --index-url "${PIP_INDEX_URL}" \
+        --retries 10 \
+        --timeout 120 \
+        --prefix=/install \
+        -r requirements.txt
 
 # ── Stage 2: production image ───────────────────────────────────
 FROM python:3.12-slim
