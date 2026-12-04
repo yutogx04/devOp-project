@@ -25,14 +25,6 @@ pipeline {
                 """
             }
         }
-        stage('Install Dependencies') {
-            steps {
-                sh '''
-                    cd inference-service && pip install -r requirements.txt
-                    cd ../prediction-api && pip install -r requirements.txt
-                '''
-            }
-        }
         stage('Run Tests') {
             steps {
                 sh '''
