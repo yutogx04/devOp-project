@@ -1,6 +1,11 @@
 pipeline {
     agent any
     environment {
+        DOCKERHUB_USER = 'your-dockerhub-username'
+        API_IMAGE = "${DOCKERHUB_USER}/mlops-prediction-api" 
+        INFERENCE_IMAGE = "${DOCKERHUB_USER}/mlops-inference-service" 
+        IMAGE_TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT?.take(7) ?: 'latest'}"
+        K8S_NAMESPACE = 'default'
         IMAGE_NAME = 'devOp-project'
         CONTAINER_NAME = 'cd/ci-container'
         APP_PORT = '8081'
@@ -8,31 +13,32 @@ pipeline {
     stages {
         stage('Checkout') {
             steps {
-                echo 'Source code is available in the workspace.'
+                checkout scm
+                echo "Checked out branch: ${env.BRANCH_NAME ?: 'main'}"
             }
         }
-        stage('Build') {
-            steps {
-                sh 'docker build -t IMAGE_NAME {BUILD_NUMBER} .'
-            }
-        }
-        stage('Test') {
-            steps {
-                sh 'docker run --rm IMAGE_NAME {BUILD_NUMBER} pytest -v' 
-            }
-        }
-        stage('Deploy') {
+        stage('Install Dependencies') {
             steps {
                 sh '''
-                docker rm -f ${CONTAINER_NAME} || true
-                docker run -d --name ${CONTAINER_NAME} -p APP_PORT: 8000 −e APP_VERSION = {BUILD_NUMBER} IMAGE_NAME {BUILD_NUMBER} 
+                    cd inference-service && pip install -r requirements.txt
+                    cd ../prediction-api && pip install -r requirements.txt
                 '''
             }
         }
-        stage('Verify') {
+        stage('Run Tests') {
             steps {
-                sh 'curl --fail --retry 10 --retry-delay 2 http://localhost:${APP_PORT}/health'
-                sh 'curl --fail http://localhost:${APP_PORT}/'
+                sh '''
+                    cd inference-service && python -m pytest tests/ -v --tb=short
+                    cd ../prediction-api && python -m pytest tests/test_health.py -v --tb=short
+                '''
+            }
+        }
+        stage(’Build Docker Images’) {
+            steps {
+                sh """
+                    docker build -t ${API_IMAGE}:${IMAGE_TAG} ./prediction-api
+                    docker build -t ${INFERENCE_IMAGE}:${IMAGE_TAG} ./inference-service
+                """
             }
         }
     }
