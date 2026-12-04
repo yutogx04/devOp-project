@@ -38,6 +38,7 @@ pipeline {
                 sh '''
                     docker run --rm ${API_IMAGE}:${IMAGE_TAG} python -m pytest tests/ -v --tb=short
                     docker build -t ${INFERENCE_IMAGE}:${IMAGE_TAG} python -m pytest tests/test_health.py -v --tb=short
+                '''
         }
     }
     post {
