@@ -33,7 +33,7 @@ pipeline {
                 '''
             }
         }
-        stage(’Build Docker Images’) {
+        stage('Build Docker Images') {
             steps {
                 sh """
                     docker build -t ${API_IMAGE}:${IMAGE_TAG} ./prediction-api
