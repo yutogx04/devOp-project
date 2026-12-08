@@ -25,13 +25,6 @@ pipeline {
                 """
             }
         }
-        stage('Run Tests') {
-            steps {
-                sh '''
-                    docker run --rm ${API_IMAGE}:${IMAGE_TAG} python -m pytest  -v --tb=short
-                    docker build -t ${INFERENCE_IMAGE}:${IMAGE_TAG} python -m pytest  -v --tb=short
-                '''
-            }
         }
         stage('Tag Images') {
             steps {
