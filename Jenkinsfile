@@ -28,8 +28,8 @@ pipeline {
         stage('Run Tests') {
             steps {
                 sh '''
-                    docker run --rm ${API_IMAGE}:${IMAGE_TAG} python -m pytest tests/ -v --tb=short
-                    docker build -t ${INFERENCE_IMAGE}:${IMAGE_TAG} python -m pytest tests/ -v --tb=short
+                    docker run --rm ${API_IMAGE}:${IMAGE_TAG} python -m pytest /app/tests/ -v --tb=short
+                    docker build -t ${INFERENCE_IMAGE}:${IMAGE_TAG} python -m pytest /app/tests/ -v --tb=short
                 '''
             }
         }
@@ -45,8 +45,8 @@ pipeline {
             steps {
             withCredentials([usernamePassword(
                 credentialsId: REGISTRY_CREDENTIALS,
-                usernameVariable: ’DOCKER_USER’,
-                passwordVariable: ’DOCKER_PASS’
+                usernameVariable: 'DOCKER_USER',
+                passwordVariable: 'DOCKER_PASS'
             )]) {
                 sh """
                     echo \$DOCKER_PASS | docker login -u \$DOCKER_USER --password-stdin
