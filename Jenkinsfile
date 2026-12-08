@@ -1,7 +1,7 @@
 pipeline {
     agent any
     environment {
-        DOCKERHUB_USER = 'your-dockerhub-username'
+        DOCKERHUB_USER = 'yutogx04'
         API_IMAGE = "${DOCKERHUB_USER}/mlops-prediction-api" 
         INFERENCE_IMAGE = "${DOCKERHUB_USER}/mlops-inference-service" 
         IMAGE_TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT?.take(7) ?: 'latest'}"
@@ -29,9 +29,40 @@ pipeline {
             steps {
                 sh '''
                     docker run --rm ${API_IMAGE}:${IMAGE_TAG} python -m pytest tests/ -v --tb=short
-                    docker build -t ${INFERENCE_IMAGE}:${IMAGE_TAG} python -m pytest tests/test_health.py -v --tb=short
+                    docker build -t ${INFERENCE_IMAGE}:${IMAGE_TAG} python -m pytest tests/ -v --tb=short
                 '''
             }
+        }
+    }
+    stage(’Tag Images’) {
+        steps {
+            sh """
+                docker tag ${API_IMAGE}:${IMAGE_TAG} ${API_IMAGE}:latest
+                docker tag ${INFERENCE_IMAGE}:${IMAGE_TAG} ${INFERENCE_IMAGE}:latest
+            """
+        }
+    }
+    stage(’Push to Registry’) {
+        steps {
+        withCredentials([usernamePassword(
+            credentialsId: REGISTRY_CREDENTIALS,
+            usernameVariable: ’DOCKER_USER’,
+            passwordVariable: ’DOCKER_PASS’
+        )]) {
+            sh """
+                echo \$DOCKER_PASS | docker login -u \$DOCKER_USER --password-stdin
+                docker push ${API_IMAGE}:${IMAGE_TAG}
+                docker push ${API_IMAGE}:latest
+                docker push ${INFERENCE_IMAGE}:${IMAGE_TAG}
+                docker push ${INFERENCE_IMAGE}:latest
+                docker logout
+            """
+            }
+        }
+    }
+    stage(’Deploy to Kubernetes’) {
+        steps {
+          sh "echo TO-DO"
         }
     }
     post {
@@ -40,6 +71,12 @@ pipeline {
         }
         failure {
             echo 'Pipeline failed. Check the stage that reported an error.'
+        }
+        always {
+            sh """
+                docker rmi ${API_IMAGE}:${IMAGE_TAG} || true
+                docker rmi ${INFERENCE_IMAGE}:${IMAGE_TAG} || true
+            """
         }
     }
 }
