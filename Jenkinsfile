@@ -25,7 +25,6 @@ pipeline {
                 """
             }
         }
-        }
         stage('Tag Images') {
             steps {
                 sh """
