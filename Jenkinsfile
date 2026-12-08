@@ -36,7 +36,7 @@ pipeline {
         stage('Push to Registry') {
             steps {
             withCredentials([usernamePassword(
-                credentialsId: REGISTRY_CREDENTIALS,
+                credentialsId: 'REGISTRY_CREDENTIALS',
                 usernameVariable: 'DOCKER_USER',
                 passwordVariable: 'DOCKER_PASS'
             )]) {
