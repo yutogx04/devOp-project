@@ -34,7 +34,7 @@ pipeline {
             }
         }
     }
-    stage(’Tag Images’) {
+    stage('Tag Images') {
         steps {
             sh """
                 docker tag ${API_IMAGE}:${IMAGE_TAG} ${API_IMAGE}:latest
@@ -42,7 +42,7 @@ pipeline {
             """
         }
     }
-    stage(’Push to Registry’) {
+    stage('Push to Registry') {
         steps {
         withCredentials([usernamePassword(
             credentialsId: REGISTRY_CREDENTIALS,
@@ -60,7 +60,7 @@ pipeline {
             }
         }
     }
-    stage(’Deploy to Kubernetes’) {
+    stage('Deploy to Kubernetes') {
         steps {
           sh "echo TO-DO"
         }
