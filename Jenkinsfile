@@ -33,36 +33,36 @@ pipeline {
                 '''
             }
         }
-    }
-    stage('Tag Images') {
-        steps {
-            sh """
-                docker tag ${API_IMAGE}:${IMAGE_TAG} ${API_IMAGE}:latest
-                docker tag ${INFERENCE_IMAGE}:${IMAGE_TAG} ${INFERENCE_IMAGE}:latest
-            """
-        }
-    }
-    stage('Push to Registry') {
-        steps {
-        withCredentials([usernamePassword(
-            credentialsId: REGISTRY_CREDENTIALS,
-            usernameVariable: ’DOCKER_USER’,
-            passwordVariable: ’DOCKER_PASS’
-        )]) {
-            sh """
-                echo \$DOCKER_PASS | docker login -u \$DOCKER_USER --password-stdin
-                docker push ${API_IMAGE}:${IMAGE_TAG}
-                docker push ${API_IMAGE}:latest
-                docker push ${INFERENCE_IMAGE}:${IMAGE_TAG}
-                docker push ${INFERENCE_IMAGE}:latest
-                docker logout
-            """
+        stage('Tag Images') {
+            steps {
+                sh """
+                    docker tag ${API_IMAGE}:${IMAGE_TAG} ${API_IMAGE}:latest
+                    docker tag ${INFERENCE_IMAGE}:${IMAGE_TAG} ${INFERENCE_IMAGE}:latest
+                """
             }
         }
-    }
-    stage('Deploy to Kubernetes') {
-        steps {
-          sh "echo TO-DO"
+        stage('Push to Registry') {
+            steps {
+            withCredentials([usernamePassword(
+                credentialsId: REGISTRY_CREDENTIALS,
+                usernameVariable: ’DOCKER_USER’,
+                passwordVariable: ’DOCKER_PASS’
+            )]) {
+                sh """
+                    echo \$DOCKER_PASS | docker login -u \$DOCKER_USER --password-stdin
+                    docker push ${API_IMAGE}:${IMAGE_TAG}
+                    docker push ${API_IMAGE}:latest
+                    docker push ${INFERENCE_IMAGE}:${IMAGE_TAG}
+                    docker push ${INFERENCE_IMAGE}:latest
+                    docker logout
+                """
+                }
+            }
+        }
+        stage('Deploy to Kubernetes') {
+            steps {
+              sh "echo TO-DO"
+            }
         }
     }
     post {
