@@ -2,13 +2,13 @@ pipeline {
     agent any
     environment {
         DOCKERHUB_USER = 'yutogx04'
-        API_IMAGE = "${DOCKERHUB_USER}/mlops-prediction-api" 
-        INFERENCE_IMAGE = "${DOCKERHUB_USER}/mlops-inference-service" 
+        API_IMAGE = "${DOCKERHUB_USER}/mlops-prediction-api"
+        INFERENCE_IMAGE = "${DOCKERHUB_USER}/mlops-inference-service"
         IMAGE_TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT?.take(7) ?: 'latest'}"
-        K8S_NAMESPACE = 'default'
-        IMAGE_NAME = 'devOp-project'
-        CONTAINER_NAME = 'cd/ci-container'
-        APP_PORT = '8081'
+        K8S_NAMESPACE = 'mlops'
+        K8S_MANIFEST_DIR = 'k8s'
+        API_DEPLOYMENT = 'prediction-api'
+        INFERENCE_DEPLOYMENT = 'inference-service'
     }
     stages {
         stage('Checkout') {
