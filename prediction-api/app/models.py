@@ -1,7 +1,14 @@
 from datetime import datetime, timezone
-from sqlalchemy import (Column, Integer, Float, String, Text, DateTime, JSON,ForeignKey, UniqueConstraint)
+from sqlalchemy import (Column, Integer, Float, String, Text, DateTime, JSON,
+                        ForeignKey, UniqueConstraint)
 from sqlalchemy.dialects.postgresql import JSONB
 from app.database import Base
+
+JSONType = JSON().with_variant(JSONB, "postgresql")
+
+
+def utcnow():
+    return datetime.now(timezone.utc)
 
 
 class Prediction(Base):
