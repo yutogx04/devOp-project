@@ -75,22 +75,41 @@ pipeline {
         }
         stage('Deploy to Kubernetes') {
             steps {
-              sh "echo TO-DO"
+                sh '''
+                    set -eu
+                    if [ ! -d "${K8S_MANIFEST_DIR}" ]; then
+                        echo "ERROR: Kubernetes manifests directory '${K8S_MANIFEST_DIR}/' not found."
+                        exit 1
+                    fi
+
+                    kubectl create namespace "${K8S_NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
+                    kubectl apply -f "${K8S_MANIFEST_DIR}/" -n "${K8S_NAMESPACE}"
+
+                    kubectl set image "deployment/${INFERENCE_DEPLOYMENT}" "*=${INFERENCE_IMAGE}:${IMAGE_TAG}" -n "${K8S_NAMESPACE}"
+                    kubectl set image "deployment/${API_DEPLOYMENT}" "*=${API_IMAGE}:${IMAGE_TAG}" -n "${K8S_NAMESPACE}"
+
+                    kubectl rollout status "deployment/${INFERENCE_DEPLOYMENT}" -n "${K8S_NAMESPACE}" --timeout=120s
+                    kubectl rollout status "deployment/${API_DEPLOYMENT}" -n "${K8S_NAMESPACE}" --timeout=120s
+
+                    kubectl get pods,svc -n "${K8S_NAMESPACE}"
+                '''
             }
         }
     }
     post {
         success {
-            echo 'Pipeline completed successfully.'
+            echo "Pipeline completed successfully. Deployed version: ${IMAGE_TAG}"
         }
         failure {
-            echo 'Pipeline failed. Check the stage that reported an error.'
+            echo 'Pipeline failed. Deployment was aborted — check the failing stage.'
         }
         always {
-            sh """
-                docker rmi ${API_IMAGE}:${IMAGE_TAG} || true
-                docker rmi ${INFERENCE_IMAGE}:${IMAGE_TAG} || true
-            """
+            sh '''
+                docker rmi "${API_IMAGE}:${IMAGE_TAG}" || true
+                docker rmi "${API_IMAGE}:latest" || true
+                docker rmi "${INFERENCE_IMAGE}:${IMAGE_TAG}" || true
+                docker rmi "${INFERENCE_IMAGE}:latest" || true
+            '''
         }
     }
 }
