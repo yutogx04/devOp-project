@@ -25,6 +25,28 @@ pipeline {
                 """
             }
         }
+        stage('Run Tests') {
+            steps {
+                sh '''
+                    set -eu
+                    for svc in "inference-service:${INFERENCE_IMAGE}" "prediction-api:${API_IMAGE}"; do
+                        dir="${svc%%:*}"
+                        img="${svc#*:}:${IMAGE_TAG}"
+                        echo "Running pytest for ${dir} inside ${img}..."
+                        cid=$(docker create --user 0 -w /tmp -e PYTHONPATH=/app -e PYTHONDONTWRITEBYTECODE=1 "${img}" \
+                            python -m pytest /tmp/tests -v --tb=short -p no:cacheprovider)
+                        docker cp "./${dir}/tests" "${cid}:/tmp"
+                        status=0
+                        docker start -a "${cid}" || status=$?
+                        docker rm -f "${cid}" >/dev/null 2>&1 || true
+                        if [ "${status}" -ne 0 ]; then
+                            echo "Tests failed for ${dir} (exit code ${status}). Aborting pipeline."
+                            exit "${status}"
+                        fi
+                    done
+                '''
+            }
+        }
         stage('Tag Images') {
             steps {
                 sh """
