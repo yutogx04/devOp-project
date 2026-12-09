@@ -37,7 +37,11 @@ jobs:
         flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
     - name: Test inference-service with pytest
       working-directory: inference-service
-      run: pytest tests/ -v --tb=short
+      env:
+        PYTHONPATH: .
+      run: python -m pytest tests/ -v --tb=short
     - name: Test prediction-api with pytest
       working-directory: prediction-api
-      run: pytest tests/ -v --tb=short
+      env:
+        PYTHONPATH: .
+      run: python -m pytest tests/ -v --tb=short
