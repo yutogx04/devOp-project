@@ -27,6 +27,10 @@ spec:
             - name: MODEL_VERSION
               valueFrom:
                 configMapKeyRef: { name: mlops-config, key: MODEL_VERSION }
+          startupProbe:
+            httpGet: { path: /health, port: 8001 }
+            periodSeconds: 5
+            failureThreshold: 36
           readinessProbe:
             httpGet: { path: /health, port: 8001 }
             initialDelaySeconds: 5

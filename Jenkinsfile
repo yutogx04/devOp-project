@@ -100,8 +100,8 @@ pipeline {
                                 -e 's|imagePullPolicy: Always|imagePullPolicy: IfNotPresent|' \\
                                 \$f | kubectl apply -n ${K8S_NAMESPACE} -f -
                         done
-                        kubectl rollout status -n ${K8S_NAMESPACE} deployment/inference-service --timeout=180s
-                        kubectl rollout status -n ${K8S_NAMESPACE} deployment/prediction-api --timeout=180s
+                        kubectl rollout status -n ${K8S_NAMESPACE} deployment/inference-service --timeout=420s
+                        kubectl rollout status -n ${K8S_NAMESPACE} deployment/prediction-api --timeout=420s
                         kubectl get pods -n ${K8S_NAMESPACE} -o wide
                     """
                 }
