@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iris classifier</title>
+<style>
+:root{
+  --bg:#f5f3fb; --surface:#ffffff; --ink:#1f1b2e; --muted:#6b657d; --line:#e1ddee;
+  --accent:#5a3ea8; --accent-ink:#ffffff; --ok:#2f9e6b; --bad:#b83a2c;
+  --c0:#4a55c7; --c1:#0e8f83; --c2:#b8307f;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#15121f; --surface:#1e1a2d; --ink:#ece8f7; --muted:#9a93b0; --line:#322c47;
+    --accent:#a58bf0; --accent-ink:#17121f; --ok:#4cc38a; --bad:#f08a7e;
+    --c0:#8e98ff; --c1:#3fd0c0; --c2:#f07ab9;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:2rem 1.25rem 3rem}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem}
+h1{font:600 2.4rem/1.1 Georgia,"Times New Roman",serif;margin:0;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:.35rem 0 0;max-width:46ch}
+.status{display:flex;align-items:center;gap:.5rem;font-size:.9rem;color:var(--muted)}
+.dot{width:.6rem;height:.6rem;border-radius:50%;background:var(--muted)}
+.dot.on{background:var(--ok)} .dot.off{background:var(--bad)}
+.grid{display:grid;grid-template-columns:1.15fr 1fr;gap:1.25rem}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:1.4rem}
+h2{font-size:1.05rem;margin:0 0 1rem;font-weight:600}
+.presets{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.1rem}
+.chip{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:.3rem .8rem;font:inherit;font-size:.88rem;cursor:pointer}
+.chip:hover{border-color:var(--accent)}
+.field{display:grid;grid-template-columns:7.5rem 1fr 4.5rem;align-items:center;gap:.75rem;margin:.85rem 0}
+.field label{font-size:.95rem}
+input[type=range]{width:100%;accent-color:var(--accent)}
+input[type=number]{width:100%;padding:.3rem .4rem;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font:inherit}
+.unit{color:var(--muted);font-size:.8rem}
+button.go{margin-top:1.2rem;width:100%;padding:.75rem;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font:600 1rem system-ui,sans-serif;cursor:pointer}
+button.go:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.result{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:100%;gap:.4rem}
+.result svg{width:120px;height:120px;color:var(--muted);transition:color .3s}
+.result .name{font:600 2rem/1.1 Georgia,serif;margin:.3rem 0 0}
+.result .note{color:var(--muted);font-size:.92rem;margin:0}
+.result.error .name{color:var(--bad);font-size:1.15rem}
+.history{margin-top:1.25rem}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem}
+.head h2{margin:0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th{text-align:left;font-weight:600;color:var(--muted);padding:.4rem .6rem;border-bottom:1px solid var(--line)}
+td{padding:.55rem .6rem;border-bottom:1px solid var(--line);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.badge{display:inline-flex;align-items:center;gap:.4rem}
+.badge i{width:.65rem;height:.65rem;border-radius:50%;display:inline-block}
+.empty{color:var(--muted);padding:1rem .6rem}
+@media (max-width:760px){
+  .grid{grid-template-columns:1fr}
+  .field{grid-template-columns:6.5rem 1fr 4.2rem}
+  h1{font-size:2rem}
+}
+@media (prefers-reduced-motion: reduce){ .result svg{transition:none} }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Iris classifier</h1>
+      <p class="sub">Set the four flower measurements and the model tells you which iris species it is.</p>
+    </div>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">Checking API…</span></div>
+  </header>
+
+  <div class="grid">
+    <section class="panel" aria-labelledby="mTitle">
+      <h2 id="mTitle">Measurements</h2>
+      <div class="presets" id="presets"></div>
+      <div id="fields"></div>
+      <button class="go" id="go" type="button">Predict species</button>
+    </section>
+
+    <section class="panel" aria-live="polite">
+      <div class="result" id="result"></div>
+    </section>
+  </div>
+
+  <section class="panel history" aria-labelledby="hTitle">
+    <div class="head">
+      <h2 id="hTitle">Recent predictions</h2>
+      <button class="chip" id="refresh" type="button">Refresh</button>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Time</th><th>Measurements (cm)</th><th>Species</th><th>Latency</th></tr></thead>
+        <tbody id="history"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const SPECIES = [
+  { name: "Setosa", color: "var(--c0)" },
+  { name: "Versicolor", color: "var(--c1)" },
+  { name: "Virginica", color: "var(--c2)" }
+];
+const FIELDS = [
+  { label: "Sepal length", min: 4, max: 8, val: 5.1 },
+  { label: "Sepal width", min: 2, max: 4.5, val: 3.5 },
+  { label: "Petal length", min: 1, max: 7, val: 1.4 },
+  { label: "Petal width", min: 0.1, max: 2.5, val: 0.2 }
+];
+const PRESETS = [
+  { label: "Typical setosa", v: [5.1, 3.5, 1.4, 0.2] },
+  { label: "Typical versicolor", v: [7.0, 3.2, 4.7, 1.4] },
+  { label: "Typical virginica", v: [6.3, 3.3, 6.0, 2.5] }
+];
+const FLOWER = '<svg viewBox="0 0 120 120" aria-hidden="true" fill="currentColor">' +
+  '<ellipse cx="60" cy="32" rx="16" ry="28" opacity=".9"/>' +
+  '<ellipse cx="60" cy="32" rx="16" ry="28" opacity=".9" transform="rotate(120 60 60)"/>' +
+  '<ellipse cx="60" cy="32" rx="16" ry="28" opacity=".9" transform="rotate(240 60 60)"/>' +
+  '<circle cx="60" cy="60" r="9" fill="var(--surface)"/></svg>';
+
+const $ = id => document.getElementById(id);
+const ranges = [], numbers = [];
+
+// Build the measurement inputs
+FIELDS.forEach((f, i) => {
+  const row = document.createElement("div");
+  row.className = "field";
+  const label = document.createElement("label");
+  label.htmlFor = "n" + i;
+  label.textContent = f.label;
+  const range = Object.assign(document.createElement("input"),
+    { type: "range", min: f.min, max: f.max, step: 0.1, value: f.val });
+  range.setAttribute("aria-label", f.label + " slider");
+  const num = Object.assign(document.createElement("input"),
+    { type: "number", id: "n" + i, min: f.min, max: f.max, step: 0.1, value: f.val });
+  range.oninput = () => { num.value = range.value; };
+  num.oninput = () => { range.value = num.value; };
+  row.append(label, range, num);
+  $("fields").append(row);
+  ranges.push(range); numbers.push(num);
+});
+
+function setValues(v) {
+  v.forEach((x, i) => { ranges[i].value = x; numbers[i].value = x; });
+}
+PRESETS.forEach(p => {
+  const b = Object.assign(document.createElement("button"),
+    { type: "button", className: "chip", textContent: p.label });
+  b.onclick = () => setValues(p.v);
+  $("presets").append(b);
+});
+
+// Result panel
+function showResult(name, note, color, isError) {
+  const box = $("result");
+  box.className = "result" + (isError ? " error" : "");
+  box.replaceChildren();
+  const icon = document.createElement("div");
+  icon.innerHTML = FLOWER;                       // static markup only
+  icon.firstChild.style.color = color || "var(--muted)";
+  const h = Object.assign(document.createElement("p"), { className: "name", textContent: name });
+  const n = Object.assign(document.createElement("p"), { className: "note", textContent: note });
+  box.append(icon, h, n);
+}
+showResult("No result yet", "Pick a preset or move the sliders, then press Predict species.", null, false);
+
+// API status
+async function checkHealth() {
+  try {
+    const r = await fetch("/api/health");
+    if (!r.ok) throw new Error();
+    $("dot").className = "dot on"; $("statusText").textContent = "API online";
+  } catch {
+    $("dot").className = "dot off"; $("statusText").textContent = "API unreachable";
+  }
+}
+
+function formatTime(s) {
+  if (!s) return "";
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : s + "Z");
+  return d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+// History table
+async function loadHistory() {
+  const body = $("history");
+  body.replaceChildren();
+  try {
+    const r = await fetch("/api/predictions?limit=10");
+    if (!r.ok) throw new Error();
+    const rows = await r.json();
+    if (!rows.length) {
+      const td = body.insertRow().insertCell();
+      td.colSpan = 4; td.className = "empty";
+      td.textContent = "No predictions yet. Run one above and it will show up here.";
+      return;
+    }
+    rows.forEach(x => {
+      const tr = body.insertRow();
+      tr.insertCell().textContent = formatTime(x.created_at);
+      tr.insertCell().textContent = x.features.join(", ");
+      const sp = SPECIES[x.prediction];
+      const cell = tr.insertCell();
+      const badge = Object.assign(document.createElement("span"), { className: "badge" });
+      const dot = document.createElement("i");
+      dot.style.background = sp ? sp.color : "var(--muted)";
+      badge.append(dot, document.createTextNode(sp ? sp.name : "Class " + x.prediction));
+      cell.append(badge);
+      tr.insertCell().textContent = x.latency_ms != null ? x.latency_ms.toFixed(1) + " ms" : "";
+    });
+  } catch {
+    const td = body.insertRow().insertCell();
+    td.colSpan = 4; td.className = "empty";
+    td.textContent = "Couldn’t load the history. Check that the API is running.";
+  }
+}
+
+// Predict
+$("go").onclick = async () => {
+  const btn = $("go");
+  const features = numbers.map(n => parseFloat(n.value));
+  if (features.some(Number.isNaN)) {
+    showResult("Missing value", "Fill in all four measurements.", null, true);
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const resp = await fetch("/api/predict", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ features })
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data) {
+      const msg = data && typeof data.detail === "string"
+        ? data.detail
+        : "The server answered with status " + resp.status + " and no valid result. Check that /api is forwarded to the prediction API.";
+      throw new Error(msg);
+    }
+    const sp = SPECIES[data.prediction] || { name: "Class " + data.prediction, color: null };
+    showResult(sp.name, "Answered in " + data.latency_ms + " ms and saved as prediction #" + data.id + ".", sp.color, false);
+    loadHistory();
+    checkHealth();
+  } catch (e) {
+    const offline = e instanceof TypeError;
+    showResult(offline ? "API unreachable" : "Prediction failed",
+      offline ? "Couldn’t reach the prediction API. Check that the containers are running." : e.message,
+      null, true);
+    checkHealth();
+  } finally {
+    btn.disabled = false;
+  }
+};
+$("refresh").onclick = loadHistory;
+
+checkHealth();
+loadHistory();
+</script>
+</body>
+</html>
