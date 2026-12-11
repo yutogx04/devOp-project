@@ -18,6 +18,8 @@ pipeline {
         API_IMAGE       = "${DOCKERHUB_USER}/mlops-prediction-api"
         INFERENCE_IMAGE = "${DOCKERHUB_USER}/mlops-inference-service"
         K8S_NAMESPACE   = 'default'
+        BUILDX_NO_DEFAULT_ATTESTATIONS = '1'
+        MINIKUBE_NODE   = 'minikube'
     }
 
     stages {
@@ -76,29 +78,17 @@ pipeline {
             }
         }
 
-        stage('Push Images') {
+        stage('Load Images into Minikube (TEST ONLY, replaces Push)') {
             steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'REGISTRY_CREDENTIALS',
-                    usernameVariable: 'DOCKER_USER',
-                    passwordVariable: 'DOCKER_PASS'
-                )]) {
-                    sh """
-                        echo \$DOCKER_PASS | docker login -u \$DOCKER_USER --password-stdin
-                        docker push ${API_IMAGE}:${IMAGE_TAG}
-                        docker push ${API_IMAGE}:latest
-                        docker push ${INFERENCE_IMAGE}:${IMAGE_TAG}
-                        docker push ${INFERENCE_IMAGE}:latest
-                        docker logout
-                    """
-                }
+                sh """
+                    docker save ${API_IMAGE}:${IMAGE_TAG} | docker exec -i ${MINIKUBE_NODE} ctr -n k8s.io images import -
+                    docker save ${INFERENCE_IMAGE}:${IMAGE_TAG} | docker exec -i ${MINIKUBE_NODE} ctr -n k8s.io images import -
+                    docker exec ${MINIKUBE_NODE} ctr -n k8s.io images ls | grep ${IMAGE_TAG}
+                """
             }
         }
 
         stage('Deploy') {
-            when {
-                expression { env.GIT_BRANCH == null || env.GIT_BRANCH ==~ /(origin\/)?main/ }
-            }
             steps {
                 // KUBECONFIG_CREDENTIALS = "Secret file" credential with the kubeconfig of the Minikube/k3s cluster
                 withCredentials([file(credentialsId: 'KUBECONFIG_CREDENTIALS', variable: 'KUBECONFIG')]) {
@@ -107,6 +97,7 @@ pipeline {
                         for f in k8s/*.yaml; do
                             sed -e 's|${API_IMAGE}:latest|${API_IMAGE}:${IMAGE_TAG}|' \\
                                 -e 's|${INFERENCE_IMAGE}:latest|${INFERENCE_IMAGE}:${IMAGE_TAG}|' \\
+                                -e 's|imagePullPolicy: Always|imagePullPolicy: IfNotPresent|' \\
                                 \$f | kubectl apply -n ${K8S_NAMESPACE} -f -
                         done
                         kubectl rollout status -n ${K8S_NAMESPACE} deployment/inference-service --timeout=180s
