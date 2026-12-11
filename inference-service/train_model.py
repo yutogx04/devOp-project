@@ -1,3 +1,4 @@
+"""Train a RandomForest on the Iris dataset and save it to model/model.joblib."""
 import joblib
 from sklearn.datasets import load_iris
 from sklearn.ensemble import RandomForestClassifier

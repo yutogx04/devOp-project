@@ -1,3 +1,4 @@
+"""Prediction API: public REST API that calls the inference service and stores results."""
 import os
 import time
 import httpx
@@ -15,16 +16,20 @@ app = FastAPI(title="Prediction API")
 
 
 class Features(BaseModel):
+    """Request body: the feature vector to classify."""
+
     features: list[float]
 
 
 @app.get("/health")
 def health():
+    """Liveness/readiness check."""
     return {"status": "ok"}
 
 
 @app.post("/predict")
 def predict(data: Features, db: Session = Depends(get_db)):
+    """Ask the inference service for a prediction and store it."""
     start = time.perf_counter()
     try:
         resp = httpx.post(
@@ -32,8 +37,8 @@ def predict(data: Features, db: Session = Depends(get_db)):
             json={"features": data.features},
             timeout=10,
         )
-    except httpx.RequestError:
-        raise HTTPException(status_code=503, detail="Inference service unavailable")
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Inference service unavailable") from exc
 
     if resp.status_code == 422:
         raise HTTPException(status_code=422, detail="Invalid input features")
@@ -53,6 +58,7 @@ def predict(data: Features, db: Session = Depends(get_db)):
 
 @app.get("/predictions")
 def list_predictions(limit: int = 50, db: Session = Depends(get_db)):
+    """Return the most recent predictions, newest first."""
     rows = db.query(Prediction).order_by(Prediction.id.desc()).limit(limit).all()
     return [
         {

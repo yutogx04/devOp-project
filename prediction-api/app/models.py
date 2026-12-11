@@ -1,9 +1,12 @@
+"""SQLAlchemy models."""
 from datetime import datetime, timezone
 from sqlalchemy import Column, Integer, Float, DateTime, JSON
 from app.database import Base
 
 
 class Prediction(Base):
+    """One prediction request and its result."""
+
     __tablename__ = "predictions"
 
     id = Column(Integer, primary_key=True, index=True)

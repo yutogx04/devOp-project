@@ -1,3 +1,4 @@
+"""Inference service: loads the trained model and serves predictions over HTTP."""
 import os
 import joblib
 from fastapi import FastAPI, HTTPException
@@ -12,16 +13,20 @@ app = FastAPI(title="Inference Service")
 
 
 class Features(BaseModel):
+    """Request body: the feature vector to classify."""
+
     features: list[float]
 
 
 @app.get("/health")
 def health():
+    """Liveness/readiness check."""
     return {"status": "ok"}
 
 
 @app.get("/model-info")
 def model_info():
+    """Describe the loaded model."""
     return {
         "model": type(model).__name__,
         "version": MODEL_VERSION,
@@ -32,6 +37,7 @@ def model_info():
 
 @app.post("/predict")
 def predict(data: Features):
+    """Return the predicted class for one feature vector."""
     if len(data.features) != model.n_features_in_:
         raise HTTPException(
             status_code=422,
