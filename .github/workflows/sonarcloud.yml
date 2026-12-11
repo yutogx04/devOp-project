@@ -36,6 +36,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  contents: read
   pull-requests: read # allows SonarCloud to decorate PRs with analysis results
 
 jobs:
@@ -43,7 +44,26 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Check SonarCloud token
+        id: check_token
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "$SONAR_TOKEN" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::SONAR_TOKEN secret is not configured; skipping SonarCloud analysis."
+          fi
+
+      - name: Checkout repository
+        if: steps.check_token.outputs.configured == 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Analyze with SonarCloud
+        if: steps.check_token.outputs.configured == 'true'
 
         # You can pin the exact commit or the version.
         # uses: SonarSource/sonarcloud-github-action@v2.2.0
