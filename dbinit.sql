@@ -1,7 +1,9 @@
--- ============================================================
--- MLOps Platform – PostgreSQL initialization script
--- Executed once when the postgres container is first created.
--- ============================================================
+CREATE TABLE IF NOT EXISTS users (
+    id            SERIAL PRIMARY KEY,
+    email         VARCHAR(255) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    created_at    TIMESTAMPTZ DEFAULT NOW()
+);
 
 CREATE TABLE IF NOT EXISTS models (
     id         SERIAL PRIMARY KEY,
@@ -14,6 +16,7 @@ CREATE TABLE IF NOT EXISTS models (
 
 CREATE TABLE IF NOT EXISTS predictions (
     id            SERIAL PRIMARY KEY,
+    user_id       INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     model_id      INT REFERENCES models(id),
     features      JSONB NOT NULL,
     prediction    INT,
@@ -25,3 +28,4 @@ CREATE TABLE IF NOT EXISTS predictions (
 
 CREATE INDEX IF NOT EXISTS idx_predictions_created_at ON predictions (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_predictions_model_id   ON predictions (model_id);
+CREATE INDEX IF NOT EXISTS idx_predictions_user_id    ON predictions (user_id);
