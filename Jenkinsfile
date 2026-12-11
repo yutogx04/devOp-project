@@ -38,7 +38,7 @@ pipeline {
                 // One virtualenv per service, dependencies installed from requirements.txt
                 sh '''
                     for svc in prediction-api inference-service; do
-                        python3 -m venv $svc/.venv
+                        python3.12 -m venv --clear $svc/.venv
                         $svc/.venv/bin/pip install --quiet --upgrade pip
                         $svc/.venv/bin/pip install --quiet -r $svc/requirements.txt
                     done
