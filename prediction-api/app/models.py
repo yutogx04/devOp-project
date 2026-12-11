@@ -4,7 +4,7 @@ from sqlalchemy import Column, Integer, Float, DateTime, JSON
 from app.database import Base
 
 
-class Prediction(Base):
+class Prediction(Base):  # pylint: disable=too-few-public-methods
     """One prediction request and its result."""
 
     __tablename__ = "predictions"
