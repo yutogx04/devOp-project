@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS models (
     name       VARCHAR(100) NOT NULL,
     version    VARCHAR(50)  NOT NULL,
     n_features INT,
+    file_path  VARCHAR(255),
     created_at TIMESTAMPTZ DEFAULT NOW(),
     UNIQUE (name, version)
 );
@@ -25,3 +26,9 @@ CREATE TABLE IF NOT EXISTS predictions (
 
 CREATE INDEX IF NOT EXISTS idx_predictions_created_at ON predictions (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_predictions_model_id   ON predictions (model_id);
+
+INSERT INTO models (name, version, n_features, file_path)
+VALUES
+    ('iris_rf', '1.0.0', 4, 'iris_rf/1.0.0/model.joblib'),
+    ('iris_logreg', '1.0.0', 4, 'iris_logreg/1.0.0/model.joblib')
+ON CONFLICT (name, version) DO NOTHING;

@@ -1,41 +1,186 @@
+"""FastAPI inference service exposing ML predictions via a dynamic ModelFactory."""
+
+from __future__ import annotations
+
 import os
-import joblib
+from typing import Any
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
+from app.model_factory import (
+    FeatureCountError,
+    InvalidModelIdentifierError,
+    ModelFactory,
+    ModelLoadError,
+    ModelNotFoundError,
+    SqlModelRegistry,
+)
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_PATH = os.getenv("MODEL_PATH", os.path.join(BASE_DIR, "model", "model.joblib"))
-MODEL_VERSION = os.getenv("MODEL_VERSION", "1.0.0")
+MODELS_DIR = os.getenv("MODELS_DIR", os.path.join(BASE_DIR, "model"))
+DEFAULT_MODEL_NAME = os.getenv("DEFAULT_MODEL_NAME", "iris_rf")
+DEFAULT_MODEL_VERSION = os.getenv(
+    "DEFAULT_MODEL_VERSION", os.getenv("MODEL_VERSION", "1.0.0")
+)
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 
-model = joblib.load(MODEL_PATH)
+
+def build_factory(database_url: str = DATABASE_URL) -> ModelFactory:
+    """Create and synchronize the ModelFactory with optional SQL metadata tracking."""
+    registry = SqlModelRegistry(database_url) if database_url else None
+    model_factory = ModelFactory(
+        models_dir=MODELS_DIR,
+        default_model_name=DEFAULT_MODEL_NAME,
+        default_model_version=DEFAULT_MODEL_VERSION,
+        legacy_model_path=MODEL_PATH,
+        registry=registry,
+    )
+    model_factory.sync_registry()
+    return model_factory
+
+
+factory = build_factory()
 app = FastAPI(title="Inference Service")
 
 
 class Features(BaseModel):
+    """Prediction payload with optional target model name and version."""
+
     features: list[float]
+    model_name: str | None = None
+    version: str | None = None
+
+
+class ModelSelector(BaseModel):
+    """Payload identifying a model artifact for load/unload operations."""
+
+    model_name: str
+    version: str | None = None
+    force_reload: bool = False
+
+
+class ModelRegisterRequest(BaseModel):
+    """Payload to register model metadata in SQL without eager loading."""
+
+    model_name: str
+    version: str
+    n_features: int | None = None
+    file_path: str | None = None
+
+
+def _handle_factory_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, InvalidModelIdentifierError):
+        return HTTPException(status_code=400, detail=str(exc))
+    if isinstance(exc, ModelNotFoundError):
+        return HTTPException(status_code=404, detail=str(exc))
+    if isinstance(exc, FeatureCountError):
+        return HTTPException(status_code=422, detail=str(exc))
+    if isinstance(exc, ModelLoadError):
+        return HTTPException(status_code=500, detail=str(exc))
+    return HTTPException(status_code=500, detail=str(exc))
 
 
 @app.get("/health")
-def health():
+def health() -> dict[str, str]:
+    """Liveness and readiness probe endpoint."""
     return {"status": "ok"}
 
 
-@app.get("/model-info")
-def model_info():
+@app.get("/models")
+def list_models() -> dict[str, list[dict[str, Any]]]:
+    """List available models discovered on disk and in SQL metadata."""
+    return {"models": factory.list_models()}
+
+
+@app.post("/models/register")
+def register_model(payload: ModelRegisterRequest) -> dict[str, Any]:
+    """Register model metadata in SQL for an existing joblib artifact."""
+    try:
+        meta = factory.register_model(
+            name=payload.model_name,
+            version=payload.version,
+            n_features=payload.n_features,
+            file_path=payload.file_path,
+        )
+    except (InvalidModelIdentifierError, ModelNotFoundError) as exc:
+        raise _handle_factory_error(exc) from exc
+
     return {
-        "model": type(model).__name__,
-        "version": MODEL_VERSION,
-        "n_features": int(model.n_features_in_),
-        "classes": [int(c) for c in model.classes_],
+        "status": "registered",
+        "model": {
+            "id": meta.model_id,
+            "name": meta.name,
+            "version": meta.version,
+            "n_features": meta.n_features,
+            "file_path": meta.file_path,
+        },
     }
 
 
-@app.post("/predict")
-def predict(data: Features):
-    if len(data.features) != model.n_features_in_:
-        raise HTTPException(
-            status_code=422,
-            detail=f"Expected {model.n_features_in_} features, got {len(data.features)}",
+@app.post("/models/load")
+def load_model(payload: ModelSelector) -> dict[str, Any]:
+    """Dynamically load (or reload) a model on demand."""
+    try:
+        loaded = factory.load_model(
+            name=payload.model_name,
+            version=payload.version,
+            force_reload=payload.force_reload,
         )
-    prediction = model.predict([data.features])[0]
-    return {"prediction": int(prediction)}
+    except (InvalidModelIdentifierError, ModelNotFoundError, ModelLoadError) as exc:
+        raise _handle_factory_error(exc) from exc
+
+    return {"status": "loaded", "model": loaded.info()}
+
+
+@app.post("/models/unload")
+def unload_model(payload: ModelSelector) -> dict[str, Any]:
+    """Evict a loaded model from the in-memory factory cache."""
+    try:
+        removed = factory.unload_model(
+            name=payload.model_name,
+            version=payload.version,
+        )
+    except InvalidModelIdentifierError as exc:
+        raise _handle_factory_error(exc) from exc
+
+    return {
+        "status": "unloaded" if removed else "not_loaded",
+        "model_name": payload.model_name,
+        "version": payload.version or factory.default_model_version,
+    }
+
+
+@app.get("/model-info")
+def model_info(
+    model_name: str | None = None,
+    version: str | None = None,
+) -> dict[str, Any]:
+    """Return metadata for the default or requested model (loading lazily if needed)."""
+    try:
+        loaded = factory.get_model(name=model_name, version=version)
+    except (InvalidModelIdentifierError, ModelNotFoundError, ModelLoadError) as exc:
+        raise _handle_factory_error(exc) from exc
+    return loaded.info()
+
+
+@app.post("/predict")
+def predict(data: Features) -> dict[str, Any]:
+    """Run inference using the default or dynamically selected model."""
+    try:
+        loaded = factory.get_model(name=data.model_name, version=data.version)
+        prediction = loaded.predict(data.features)
+    except (
+        InvalidModelIdentifierError,
+        ModelNotFoundError,
+        FeatureCountError,
+        ModelLoadError,
+    ) as exc:
+        raise _handle_factory_error(exc) from exc
+
+    return {
+        "prediction": prediction,
+        "model_name": loaded.metadata.name,
+        "model_version": loaded.metadata.version,
+    }
