@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   # ── PostgreSQL Database ────────────────────────────────────────
   postgres:
@@ -20,6 +18,29 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+    networks:
+      - mlops-net
+
+  # ── Auth Service ───────────────────────────────────────────────
+  auth-service:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    container_name: mlops-auth-service
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mlops}:${POSTGRES_PASSWORD:-mlops_secret}@postgres:5432/${POSTGRES_DB:-mlops_db}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-secret-change-me}
+    ports:
+      - "${AUTH_PORT:-8002}:8002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
     networks:
       - mlops-net
 
@@ -53,12 +74,15 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-mlops}:${POSTGRES_PASSWORD:-mlops_secret}@postgres:5432/${POSTGRES_DB:-mlops_db}
       INFERENCE_URL: http://inference-service:8001
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-secret-change-me}
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:
       postgres:
         condition: service_healthy
       inference-service:
+        condition: service_healthy
+      auth-service:
         condition: service_healthy
     networks:
       - mlops-net
