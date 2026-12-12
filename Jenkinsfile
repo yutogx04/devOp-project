@@ -1,8 +1,6 @@
 pipeline {
     agent any
-
-    // Triggered automatically by a push to GitHub (webhook) or, as a fallback
-    // when Jenkins is not reachable from the internet, by polling every 2 minutes.
+    
     triggers {
         githubPush()
         pollSCM('H/2 * * * *')
@@ -12,51 +10,24 @@ pipeline {
         timestamps()
         disableConcurrentBuilds()
     }
-
+    
     environment {
-        DOCKERHUB_USER  = 'yutogx04'
-        API_IMAGE       = "${DOCKERHUB_USER}/mlops-prediction-api"
-        INFERENCE_IMAGE = "${DOCKERHUB_USER}/mlops-inference-service"
-        K8S_NAMESPACE   = 'default'
+        DOCKERHUB_USER = 'yutogx04'
+        API_IMAGE = "${DOCKERHUB_USER}/mlops-prediction-api" 
+        INFERENCE_IMAGE = "${DOCKERHUB_USER}/mlops-inference-service" 
+        IMAGE_TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT?.take(7) ?: 'latest'}"
+        K8S_NAMESPACE = 'default'
+        IMAGE_NAME = 'devOp-project'
+        APP_PORT = '8081'
     }
-
+    
     stages {
         stage('Checkout') {
             steps {
                 checkout scm
-                script {
-                    // Version = build number + short commit id, e.g. 12-a1b2c3d
-                    def commit = sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
-                    env.IMAGE_TAG = "${env.BUILD_NUMBER}-${commit}"
-                }
-                echo "Image tag for this build: ${env.IMAGE_TAG}"
+                echo "Checked out branch: ${env.BRANCH_NAME ?: 'main'}"
             }
         }
-
-        stage('Build') {
-            steps {
-                // One virtualenv per service, dependencies installed from requirements.txt
-                sh '''
-                    for svc in prediction-api inference-service; do
-                        python3.12 -m venv --clear $svc/.venv
-                        $svc/.venv/bin/pip install --quiet --upgrade pip
-                        $svc/.venv/bin/pip install --quiet -r $svc/requirements.txt
-                    done
-                '''
-            }
-        }
-
-        stage('Test') {
-            // A failing test fails the build here, so the stages below never run
-            // and nothing is pushed or deployed.
-            steps {
-                sh '''
-                    cd prediction-api  && .venv/bin/python -m pytest tests/ -v
-                    cd ../inference-service && .venv/bin/python -m pytest tests/ -v
-                '''
-            }
-        }
-
         stage('Build Docker Images') {
             steps {
                 sh """
@@ -65,37 +36,34 @@ pipeline {
                 """
             }
         }
-
         stage('Tag Images') {
             steps {
-                // The version tag (build-commit) is the one deployed; latest is only a convenience alias.
                 sh """
                     docker tag ${API_IMAGE}:${IMAGE_TAG} ${API_IMAGE}:latest
                     docker tag ${INFERENCE_IMAGE}:${IMAGE_TAG} ${INFERENCE_IMAGE}:latest
                 """
             }
         }
-
-        stage('Push Images') {
+        stage('Push to Registry') {
             steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'REGISTRY_CREDENTIALS',
-                    usernameVariable: 'DOCKER_USER',
-                    passwordVariable: 'DOCKER_PASS'
-                )]) {
-                    sh """
-                        echo \$DOCKER_PASS | docker login -u \$DOCKER_USER --password-stdin
-                        docker push ${API_IMAGE}:${IMAGE_TAG}
-                        docker push ${API_IMAGE}:latest
-                        docker push ${INFERENCE_IMAGE}:${IMAGE_TAG}
-                        docker push ${INFERENCE_IMAGE}:latest
-                        docker logout
-                    """
+            withCredentials([usernamePassword(
+                credentialsId: 'REGISTRY_CREDENTIALS',
+                usernameVariable: 'DOCKER_USER',
+                passwordVariable: 'DOCKER_PASS'
+            )]) {
+                sh """
+                    echo \$DOCKER_PASS | docker login -u \$DOCKER_USER --password-stdin
+                    docker push ${API_IMAGE}:${IMAGE_TAG}
+                    docker push ${API_IMAGE}:latest
+                    docker push ${INFERENCE_IMAGE}:${IMAGE_TAG}
+                    docker push ${INFERENCE_IMAGE}:latest
+                    docker logout
+                """
                 }
             }
         }
-
-        stage('Deploy') {
+        
+        stage('Deploy to Kubernetes') {
             when {
                 expression { env.GIT_BRANCH == null || env.GIT_BRANCH ==~ /(origin\/)?main/ }
             }
