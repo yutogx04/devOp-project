@@ -31,10 +31,17 @@ services:
     container_name: mlops-inference
     restart: unless-stopped
     environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mlops}:${POSTGRES_PASSWORD:-mlops_secret}@postgres:5432/${POSTGRES_DB:-mlops_db}
       MODEL_PATH: /app/model/model.joblib
+      MODELS_DIR: /app/model
+      DEFAULT_MODEL_NAME: iris_rf
+      DEFAULT_MODEL_VERSION: "1.0.0"
       MODEL_VERSION: "1.0.0"
     ports:
       - "${INFERENCE_PORT:-8001}:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
       interval: 10s
