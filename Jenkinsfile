@@ -107,10 +107,16 @@ pipeline {
                         for f in k8s/*.yaml; do
                             sed -e 's|${API_IMAGE}:latest|${API_IMAGE}:${IMAGE_TAG}|' \\
                                 -e 's|${INFERENCE_IMAGE}:latest|${INFERENCE_IMAGE}:${IMAGE_TAG}|' \\
+                                -e 's|${AUTH_IMAGE}:latest|${AUTH_IMAGE}:${IMAGE_TAG}|' \\
+                                -e 's|${GUI_IMAGE}:latest|${GUI_IMAGE}:${IMAGE_TAG}|' \\
                                 \$f | kubectl apply -n ${K8S_NAMESPACE} -f -
                         done
                         kubectl rollout status -n ${K8S_NAMESPACE} deployment/inference-service --timeout=420s
                         kubectl rollout status -n ${K8S_NAMESPACE} deployment/prediction-api --timeout=420s
+                        kubectl rollout status -n ${K8S_NAMESPACE} deployment/gui --timeout=180s
+                        if kubectl get deployment auth-service -n ${K8S_NAMESPACE} >/dev/null 2>&1; then
+                            kubectl rollout status -n ${K8S_NAMESPACE} deployment/auth-service --timeout=180s
+                        fi
                         kubectl get pods -n ${K8S_NAMESPACE} -o wide
                     """
                 }
