@@ -58,16 +58,54 @@ services:
       DEFAULT_MODEL_NAME: iris_rf
       DEFAULT_MODEL_VERSION: "1.0.0"
       MODEL_VERSION: "1.0.0"
+      MODEL_STORAGE_BACKEND: ${MODEL_STORAGE_BACKEND:-local}
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT:-minio:9000}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_BUCKET: ${MINIO_BUCKET:-mlops-models}
+      MINIO_SECURE: ${MINIO_SECURE:-false}
     ports:
       - "${INFERENCE_PORT:-8001}:8001"
     depends_on:
       postgres:
         condition: service_healthy
+      minio:
+        condition: service_healthy
+        required: false
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
       interval: 10s
       timeout: 5s
       retries: 3
+    networks:
+      - mlops-net
+
+  # Local-development-only server from the last archived AGPL community release.
+  minio:
+    build:
+      context: ./minio-server
+      dockerfile: Dockerfile
+      args:
+        MINIO_VERSION: RELEASE.2025-10-15T17-29-55Z
+    image: local/mlops-minio-server:RELEASE.2025-10-15T17-29-55Z
+    container_name: mlops-minio
+    restart: unless-stopped
+    profiles:
+      - minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9000/minio/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     networks:
       - mlops-net
 
@@ -120,6 +158,8 @@ services:
 
 volumes:
   postgres_data:
+  minio_data:
+    name: mlops_minio_data
 
 networks:
   mlops-net:

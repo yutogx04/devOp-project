@@ -10,6 +10,7 @@ import threading
 from typing import Any
 
 import joblib
+from prometheus_client import Counter
 from sqlalchemy import (
     Column,
     DateTime,
@@ -26,7 +27,13 @@ from sqlalchemy import (
 )
 from sqlalchemy.sql import func
 
+from app.model_store import ModelArtifactStore
+
 SAFE_IDENTIFIER_RE = re.compile(r"^[a-zA-Z0-9._-]+$")
+MODEL_LOADS_TOTAL = Counter(
+    "ml_model_loads_total",
+    "Number of model artifacts loaded into the inference cache.",
+)
 
 
 class InvalidModelIdentifierError(ValueError):
@@ -243,12 +250,14 @@ class ModelFactory:
         default_model_version: str = "1.0.0",
         legacy_model_path: str | None = None,
         registry: SqlModelRegistry | None = None,
+        artifact_store: ModelArtifactStore | None = None,
     ) -> None:
         self.models_dir = os.path.abspath(models_dir)
         self.default_model_name = default_model_name
         self.default_model_version = default_model_version
         self.legacy_model_path = os.path.abspath(legacy_model_path) if legacy_model_path else None
         self.registry = registry
+        self.artifact_store = artifact_store
         self._cache: dict[tuple[str, str], BaseMLModel] = {}
         self._lock = threading.RLock()
 
@@ -326,6 +335,28 @@ class ModelFactory:
             return os.path.relpath(resolved_path, self.models_dir).replace("\\", "/")
         return resolved_path
 
+    def _resolve_artifact_path(
+        self,
+        name: str,
+        version: str,
+        explicit_path: str | None = None,
+    ) -> str:
+        if self.artifact_store is None:
+            return self.resolve_path(name, version, explicit_path)
+
+        cached_path = self.artifact_store.download(name, version)
+        if cached_path is not None:
+            return cached_path
+
+        local_path = self.resolve_path(name, version, explicit_path)
+        self.artifact_store.upload_if_missing(local_path, name, version)
+        cached_path = self.artifact_store.download(name, version)
+        if cached_path is None:
+            raise ModelLoadError(
+                f"Model artifact '{name}:{version}' was not available from MinIO after upload"
+            )
+        return cached_path
+
     @staticmethod
     def _instantiate(raw_model: Any, metadata: ModelMetadata) -> BaseMLModel:
         """Factory dispatch returning the concrete BaseMLModel subclass for the loaded artifact."""
@@ -365,7 +396,7 @@ class ModelFactory:
                 if self.registry is not None
                 else None
             )
-            artifact_path = self.resolve_path(
+            artifact_path = self._resolve_artifact_path(
                 resolved_name,
                 resolved_version,
                 explicit_path=sql_meta.file_path if sql_meta else None,
@@ -378,7 +409,15 @@ class ModelFactory:
                     f"Failed to load joblib file '{artifact_path}': {exc}"
                 ) from exc
 
-            stored_path = self._to_stored_path(artifact_path)
+            stored_path = (
+                sql_meta.file_path
+                if self.artifact_store is not None and sql_meta and sql_meta.file_path
+                else (
+                    self.artifact_store.object_name(resolved_name, resolved_version)
+                    if self.artifact_store is not None
+                    else self._to_stored_path(artifact_path)
+                )
+            )
             inferred_features = getattr(raw_model, "n_features_in_", None)
             n_features_val = int(inferred_features) if inferred_features is not None else None
 
@@ -406,6 +445,7 @@ class ModelFactory:
                 instance.metadata = persisted
 
             self._cache[cache_key] = instance
+            MODEL_LOADS_TOTAL.inc()
             return instance
 
     def load_model(
@@ -441,6 +481,8 @@ class ModelFactory:
         self.validate_identifier(version, "version")
         resolved = self.resolve_path(name, version, explicit_path=file_path)
         stored_path = self._to_stored_path(resolved)
+        if self.artifact_store is not None:
+            self.artifact_store.upload_if_missing(resolved, name, version)
         if self.registry is None:
             return ModelMetadata(
                 name=name,
@@ -502,6 +544,15 @@ class ModelFactory:
     def sync_registry(self) -> list[ModelMetadata]:
         """Register any discovered on-disk models into the SQL metadata store."""
         disk_models = self.discover_disk_models()
+        if self.artifact_store is not None:
+            self.artifact_store.ensure_bucket()
+            for meta in disk_models:
+                local_path = self.resolve_path(
+                    meta.name,
+                    meta.version,
+                    explicit_path=meta.file_path,
+                )
+                self.artifact_store.upload_if_missing(local_path, meta.name, meta.version)
         if self.registry is None:
             return disk_models
 
@@ -536,15 +587,22 @@ class ModelFactory:
             for key in sorted(combined):
                 meta = combined[key]
                 loaded_model = self._cache.get(key)
-                file_exists = False
                 resolved_path = meta.file_path
-                try:
-                    resolved_path = self._to_stored_path(
-                        self.resolve_path(meta.name, meta.version, explicit_path=meta.file_path)
-                    )
-                    file_exists = True
-                except (ModelNotFoundError, InvalidModelIdentifierError):
+                if self.artifact_store is not None:
+                    file_exists = self.artifact_store.exists(meta.name, meta.version)
+                else:
                     file_exists = False
+                    try:
+                        resolved_path = self._to_stored_path(
+                            self.resolve_path(
+                                meta.name,
+                                meta.version,
+                                explicit_path=meta.file_path,
+                            )
+                        )
+                        file_exists = True
+                    except (ModelNotFoundError, InvalidModelIdentifierError):
+                        file_exists = False
 
                 results.append(
                     {

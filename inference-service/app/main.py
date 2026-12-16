@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.model_factory import (
     FeatureCountError,
@@ -16,6 +17,7 @@ from app.model_factory import (
     ModelNotFoundError,
     SqlModelRegistry,
 )
+from app.model_store import MinioModelStore
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_PATH = os.getenv("MODEL_PATH", os.path.join(BASE_DIR, "model", "model.joblib"))
@@ -25,10 +27,23 @@ DEFAULT_MODEL_VERSION = os.getenv(
     "DEFAULT_MODEL_VERSION", os.getenv("MODEL_VERSION", "1.0.0")
 )
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+MODEL_STORAGE_BACKEND = os.getenv("MODEL_STORAGE_BACKEND", "local").strip().lower()
 
 
 def build_factory(database_url: str = DATABASE_URL) -> ModelFactory:
     """Create and synchronize the ModelFactory with optional SQL metadata tracking."""
+    artifact_store = None
+    if MODEL_STORAGE_BACKEND == "minio":
+        artifact_store = MinioModelStore(
+            endpoint=os.getenv("MINIO_ENDPOINT", "minio:9000"),
+            access_key=os.getenv("MINIO_ACCESS_KEY", "minioadmin"),
+            secret_key=os.getenv("MINIO_SECRET_KEY", "minioadmin"),
+            bucket=os.getenv("MINIO_BUCKET", "mlops-models"),
+            secure=os.getenv("MINIO_SECURE", "false").strip().lower() == "true",
+        )
+    elif MODEL_STORAGE_BACKEND != "local":
+        raise ValueError(f"Unsupported MODEL_STORAGE_BACKEND: {MODEL_STORAGE_BACKEND}")
+
     registry = SqlModelRegistry(database_url) if database_url else None
     model_factory = ModelFactory(
         models_dir=MODELS_DIR,
@@ -36,6 +51,7 @@ def build_factory(database_url: str = DATABASE_URL) -> ModelFactory:
         default_model_version=DEFAULT_MODEL_VERSION,
         legacy_model_path=MODEL_PATH,
         registry=registry,
+        artifact_store=artifact_store,
     )
     model_factory.sync_registry()
     return model_factory
@@ -43,6 +59,7 @@ def build_factory(database_url: str = DATABASE_URL) -> ModelFactory:
 
 factory = build_factory()
 app = FastAPI(title="Inference Service")
+Instrumentator().instrument(app).expose(app, include_in_schema=False)
 
 
 class Features(BaseModel):

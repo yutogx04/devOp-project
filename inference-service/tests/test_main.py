@@ -20,6 +20,7 @@ from app.model_factory import (
     SklearnRegressorModel,
     SqlModelRegistry,
 )
+from app.model_store import MinioModelStore
 
 client = TestClient(app_main.app)
 
@@ -47,6 +48,98 @@ def test_health():
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_metrics_endpoint():
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    assert "ml_model_loads_total" in response.text
+    assert "http_requests_total" in response.text
+
+
+def test_factory_loads_artifact_from_object_store(tmp_path: Path):
+    _create_sample_artifacts(tmp_path)
+
+    class FakeArtifactStore:
+        def __init__(self):
+            self.objects = {}
+            self.cache_dir = tmp_path / "cache"
+
+        @staticmethod
+        def object_name(name, version):
+            return f"{name}/{version}/model.joblib"
+
+        def ensure_bucket(self):
+            return None
+
+        def exists(self, name, version):
+            return self.object_name(name, version) in self.objects
+
+        def upload_if_missing(self, path, name, version):
+            key = self.object_name(name, version)
+            self.objects.setdefault(key, Path(path).read_bytes())
+
+        def download(self, name, version):
+            key = self.object_name(name, version)
+            content = self.objects.get(key)
+            if content is None:
+                return None
+            destination = self.cache_dir / name / version / "model.joblib"
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(content)
+            return str(destination)
+
+    store = FakeArtifactStore()
+    factory = ModelFactory(
+        models_dir=str(tmp_path),
+        default_model_name="iris_logreg",
+        default_model_version="1.0.0",
+        artifact_store=store,
+    )
+    factory.sync_registry()
+
+    (tmp_path / "iris_logreg" / "1.0.0" / "model.joblib").unlink()
+    loaded = factory.get_model("iris_logreg", "1.0.0")
+
+    assert loaded.predict([5.1, 3.5, 1.4, 0.2]) in (0, 1, 2)
+
+
+def test_minio_store_downloads_and_caches_artifact(tmp_path: Path):
+    store = MinioModelStore(
+        endpoint="localhost:9000",
+        access_key="test",
+        secret_key="test",
+        bucket="models",
+        cache_dir=str(tmp_path / "cache"),
+    )
+
+    class FakeClient:
+        downloads = 0
+
+        def bucket_exists(self, bucket):
+            assert bucket == "models"
+            return True
+
+        def stat_object(self, bucket, object_name):
+            assert bucket == "models"
+            assert object_name == "iris_rf/1.0.0/model.joblib"
+            return object()
+
+        def fget_object(self, bucket, object_name, path):
+            assert bucket == "models"
+            assert object_name == "iris_rf/1.0.0/model.joblib"
+            self.downloads += 1
+            Path(path).write_bytes(b"model artifact")
+
+    client = FakeClient()
+    store.client = client
+
+    artifact_path = store.download("iris_rf", "1.0.0")
+
+    assert artifact_path is not None
+    assert Path(artifact_path).read_bytes() == b"model artifact"
+    assert store.download("iris_rf", "1.0.0") == artifact_path
+    assert client.downloads == 1
 
 
 def test_model_info():
