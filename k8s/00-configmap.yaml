@@ -23,6 +23,13 @@ metadata:
    app.kubernetes.io/part-of: mlops
 data:
  01-init.sql: |
+   CREATE TABLE IF NOT EXISTS users (
+       id            SERIAL PRIMARY KEY,
+       email         VARCHAR(255) NOT NULL UNIQUE,
+       password_hash VARCHAR(255) NOT NULL,
+       created_at    TIMESTAMPTZ DEFAULT NOW()
+   );
+
    CREATE TABLE IF NOT EXISTS models (
        id         SERIAL PRIMARY KEY,
        name       VARCHAR(100) NOT NULL,
@@ -35,6 +42,7 @@ data:
 
    CREATE TABLE IF NOT EXISTS predictions (
        id            SERIAL PRIMARY KEY,
+       user_id       INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
        model_id      INT REFERENCES models(id),
        features      JSONB NOT NULL,
        prediction    INT,
