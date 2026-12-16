@@ -45,8 +45,8 @@ pipeline {
                 sh """
                     docker tag ${API_IMAGE}:${IMAGE_TAG} ${API_IMAGE}:latest
                     docker tag ${INFERENCE_IMAGE}:${IMAGE_TAG} ${INFERENCE_IMAGE}:latest
-                    docker tag ${AUTH_IMAGE}:${IMAGE_TAG} ${INFERENCE_IMAGE}:latest
-                    docker tag ${GUI_IMAGE}:${IMAGE_TAG} ${INFERENCE_IMAGE}:latest
+                    docker tag ${AUTH_IMAGE}:${IMAGE_TAG} ${AUTH_IMAGE}:latest
+                    docker tag ${GUI_IMAGE}:${IMAGE_TAG} ${GUI_IMAGE}:latest
                 """
             }
         }
