@@ -17,6 +17,14 @@ jobs:
         pip install pylint
         pip install -r inference-service/requirements.txt
         pip install -r prediction-api/requirements.txt
+        pip install -r auth-service/requirements.txt
+    - name: Analyse auth-service with pylint
+      working-directory: auth-service
+      env:
+        PYTHONPATH: .
+      run: |
+        pylint app tests --exit-zero
+        pylint app tests --errors-only
     - name: Analyse inference-service with pylint
       working-directory: inference-service
       env:
