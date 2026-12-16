@@ -11,8 +11,8 @@ A distributed, containerized machine learning serving platform built with FastAP
 | **Lehanine Faical** | [`@yutogx04`](https://github.com/yutogx04) | CI/CD & Quality Lead | Repository management, Jenkins pipeline (`Jenkinsfile`), Docker Hub image publishing, GitHub Actions (`python-app.yml`, `pylint.yml`, `sonarcloud.yml`) |
 | **Amar Karour** | [`@Amar788kar`](https://github.com/Amar788kar) | Kubernetes & Monitoring Engineer | Minikube cluster setup, Kubernetes YAML manifests (`k8s/`), Helm `kube-prometheus-stack` & alerting rules (`monitoring/`), K8s & monitoring validation (`docs/`) |
 | **Ali Matari** | [`@dwghg641`](https://github.com/dwghg641) | Containerization, ModelFactory & DevSecOps | Multi-stage Dockerfiles, `docker-compose.yml`, `.env.example`, `ModelFactory` pattern + SQL metadata sync, Prometheus `/metrics` endpoints, optional Garage S3 backend, Trivy CI (`trivy.yml`), README & final technical report |
-| **Riad** | [`@Rgrabsi`](https://github.com/Rgrabsi) | Backend API & Auth Developer | Core `inference-service` and `prediction-api` services, JWT `auth-service` (`auth-service/`), user-scoped prediction history, unit tests |
-| **Salim Kali** | [`@salimKali`](https://github.com/salimKali) | Database & Frontend Developer | PostgreSQL schema (`dbinit.sql`), `Model` SQLAlchemy table integration, Nginx web dashboard (`gui/` with login, registration, model selection & live history) |
+| **Riad Grabsi** | [`@Rgrabsi`](https://github.com/Rgrabsi) | Backend API & Auth Developer | Core `inference-service` and `prediction-api` services, JWT `auth-service` (`auth-service/`), user-scoped prediction history, unit tests |
+| **Salim Bougandoura** | [`@salimKali`](https://github.com/salimKali) | Database & Frontend Developer | PostgreSQL schema (`dbinit.sql`), `Model` SQLAlchemy table integration, Nginx web dashboard (`gui/` with login, registration, model selection & live history) |
 
 ---
 
