@@ -1,4 +1,5 @@
 import os
+from uuid import uuid4
 
 os.environ["DATABASE_URL"] = "sqlite:///./test.db"
 
@@ -22,14 +23,21 @@ def test_health():
 
 
 def test_register():
+    unique_email = f"register_{uuid4().hex[:8]}@example.com"
     r = client.post(
-        "/auth/register", json={"email": "test@example.com", "password": "password"}
+        "/auth/register",
+        json={"email": unique_email, "password": "password"},
     )
     assert r.status_code == 201
-
+    assert r.json()["email"] == unique_email
 
 def test_login():
+    client.post(
+        "/auth/register",
+        json={"email": "test@example.com", "password": "password"},
+    )
     r = client.post(
-        "/auth/login", json={"email": "test@example.com", "password": "password"}
+        "/auth/login",
+        data={"username": "test@example.com", "password": "password"},
     )
     assert r.status_code == 200
