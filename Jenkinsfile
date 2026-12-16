@@ -15,7 +15,7 @@ pipeline {
         DOCKERHUB_USER = 'yutogx04'
         API_IMAGE = "${DOCKERHUB_USER}/mlops-prediction-api" 
         INFERENCE_IMAGE = "${DOCKERHUB_USER}/mlops-inference-service" 
-        AUTH_IMAGE = "${DOCKERHUB_USER}/mlops-inference-service" 
+        AUTH_IMAGE = "${DOCKERHUB_USER}/mlops-auth-service" 
         GUI_IMAGE = "${DOCKERHUB_USER}/mlops-gui-service" 
         IMAGE_TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT?.take(7) ?: 'latest'}"
         K8S_NAMESPACE = 'default'
@@ -35,8 +35,8 @@ pipeline {
                 sh """
                     docker build -t ${API_IMAGE}:${IMAGE_TAG} ./prediction-api
                     docker build -t ${INFERENCE_IMAGE}:${IMAGE_TAG} ./inference-service
-                    docker build -t ${AUTH_IMAGE}:${IMAGE_TAG} ./inference-service
-                    docker build -t ${GUI_IMAGE}:${IMAGE_TAG} ./inference-service
+                    docker build -t ${AUTH_IMAGE}:${IMAGE_TAG} ./auth-service
+                    docker build -t ${GUI_IMAGE}:${IMAGE_TAG} ./gui
                 """
             }
         }
