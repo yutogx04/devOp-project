@@ -23,7 +23,8 @@ pipeline {
     stages {
         stage('Checkout') {
             steps {
-                checkout scm echo "Checked out branch: ${env.BRANCH_NAME ?: 'main'}" 
+                checkout scm
+                echo "Checked out branch: ${env.BRANCH_NAME ?: 'main'}" 
             }
         }
         stage('Build Docker Images') {
