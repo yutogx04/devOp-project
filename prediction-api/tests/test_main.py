@@ -14,6 +14,12 @@ class FakeResponse:
     def json(self):
         return {"prediction": 1}
 
+@pytest.fixture(autouse=True)
+def fake_auth():
+    main.app.dependency_overrides[main.get_current_user_id] = lambda: 1
+    yield
+    main.app.dependency_overrides.clear()
+
 
 def test_health():
     r = client.get("/health")
@@ -22,14 +28,6 @@ def test_health():
 
 
 def test_predict_is_stored(monkeypatch):
-    client.post(
-        "/auth/register",
-        json={"email": "test@example.com", "password": "password"},
-    )
-    client.post(
-        "/auth/login",
-        data={"username": "test@example.com", "password": "password"},
-    )
     monkeypatch.setattr(main.httpx, "post", lambda *a, **k: FakeResponse())
     r = client.post("/predict", json={"features": [5.1, 3.5, 1.4, 0.2]})
     assert r.status_code == 200
@@ -41,15 +39,6 @@ def test_predict_is_stored(monkeypatch):
 
 
 def test_inference_service_down(monkeypatch):
-    client.post(
-        "/auth/register",
-        json={"email": "test@example.com", "password": "password"},
-    )
-    client.post(
-        "/auth/login",
-        data={"username": "test@example.com", "password": "password"},
-    )
-
     def boom(*a, **k):
         raise main.httpx.ConnectError("down")
 
