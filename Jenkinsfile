@@ -4,6 +4,7 @@ pipeline {
         DOCKERHUB_USER = 'yutogx04'
         API_IMAGE = "${DOCKERHUB_USER}/mlops-prediction-api" 
         INFERENCE_IMAGE = "${DOCKERHUB_USER}/mlops-inference-service" 
+        AUTH_IMAGE = "${DOCKERHUB_USER}/mlops-inference-service" 
         IMAGE_TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT?.take(7) ?: 'latest'}"
         K8S_NAMESPACE = 'default'
         IMAGE_NAME = 'devOp-project'
@@ -22,6 +23,7 @@ pipeline {
                 sh """
                     docker build -t ${API_IMAGE}:${IMAGE_TAG} ./prediction-api
                     docker build -t ${INFERENCE_IMAGE}:${IMAGE_TAG} ./inference-service
+                    docker build -t ${AUTH_IMAGE}:${IMAGE_TAG} ./inference-service
                 """
             }
         }
@@ -30,6 +32,7 @@ pipeline {
                 sh """
                     docker tag ${API_IMAGE}:${IMAGE_TAG} ${API_IMAGE}:latest
                     docker tag ${INFERENCE_IMAGE}:${IMAGE_TAG} ${INFERENCE_IMAGE}:latest
+                    docker tag ${AUTH_IMAGE}:${IMAGE_TAG} ${INFERENCE_IMAGE}:latest
                 """
             }
         }
@@ -46,6 +49,8 @@ pipeline {
                     docker push ${API_IMAGE}:latest
                     docker push ${INFERENCE_IMAGE}:${IMAGE_TAG}
                     docker push ${INFERENCE_IMAGE}:latest
+                    docker push ${AUTH_IMAGE}:${IMAGE_TAG}
+                    docker push ${AUTH_IMAGE}:latest
                     docker logout
                 """
                 }
@@ -68,6 +73,7 @@ pipeline {
             sh """
                 docker rmi ${API_IMAGE}:${IMAGE_TAG} || true
                 docker rmi ${INFERENCE_IMAGE}:${IMAGE_TAG} || true
+                docker rmi ${AUTH_IMAGE}:${IMAGE_TAG} || true
             """
         }
     }
