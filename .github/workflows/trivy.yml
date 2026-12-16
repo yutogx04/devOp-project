@@ -43,13 +43,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Pull base or registry image with mirror fallback
+        shell: bash
+        run: |
+          pull_with_mirror() {
+            local img="$1"
+            if docker pull "$img"; then
+              return 0
+            fi
+            local mirror="mirror.gcr.io/$img"
+            if [[ "$img" != */* ]]; then
+              mirror="mirror.gcr.io/library/$img"
+            fi
+            echo "Docker Hub pull failed for $img; falling back to $mirror"
+            docker pull "$mirror"
+            docker tag "$mirror" "$img"
+          }
+          if [[ "${{ matrix.context }}" == "registry" ]]; then
+            pull_with_mirror "${{ matrix.image }}"
+          else
+            mapfile -t base_images < <(awk '/^FROM[[:space:]]+/ {for(i=2;i<=NF;i++) if($i !~ /^--/) {print $i; break}}' "./${{ matrix.context }}/Dockerfile" | sort -u)
+            for base in "${base_images[@]}"; do
+              pull_with_mirror "$base"
+            done
+          fi
+
       - name: Build service image
         if: matrix.context != 'registry'
-        run: docker build --pull --tag "${{ matrix.image }}" "./${{ matrix.context }}"
-
-      - name: Pull registry image
-        if: matrix.context == 'registry'
-        run: docker pull "${{ matrix.image }}"
+        run: docker build --pull=false --tag "${{ matrix.image }}" "./${{ matrix.context }}"
 
       - name: Scan image with Trivy
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
