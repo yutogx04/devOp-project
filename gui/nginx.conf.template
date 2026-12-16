@@ -2,11 +2,39 @@ server {
     listen 80;
     root /usr/share/nginx/html;
 
+    # Auth pages: /login -> login.html, /register -> register.html
+    location = /login {
+        try_files /login.html =404;
+    }
+
+    location = /register {
+        try_files /register.html =404;
+    }
+
+    location /static/ {
+        try_files $uri =404;
+    }
+
     location / {
         try_files $uri /index.html;
     }
 
+    # Auth service: path is kept as-is (/auth/login -> ${AUTH_URL}/auth/login)
+    location /auth/ {
+        proxy_pass ${AUTH_URL};
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Prediction API: /api prefix is stripped (/api/predict -> ${API_URL}/predict)
+    # The Authorization header is forwarded by default.
     location /api/ {
         proxy_pass ${API_URL}/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
     }
 }

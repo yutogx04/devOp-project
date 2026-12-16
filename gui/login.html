@@ -3,63 +3,75 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Log in</title>
+<title>Log in · Iris classifier</title>
 <link rel="stylesheet" href="/static/auth.css">
 </head>
 <body>
-<main>
+<main class="card">
   <h1>Log in</h1>
-  <p class="sub">Sign in to see your prediction history.</p>
-  <form class="panel" id="form" novalidate>
-    <label for="email">Email</label>
-    <input id="email" name="username" type="email" autocomplete="email" required>
+  <p class="sub">Sign in to use the Iris classifier.</p>
+  <form id="form" novalidate>
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" required>
     <label for="password">Password</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required>
-    <button type="submit" id="submit">Log in</button>
+    <button id="submit" type="submit">Log in</button>
     <p class="msg" id="msg" role="status" aria-live="polite"></p>
   </form>
   <p class="alt">No account yet? <a href="/register">Create one</a></p>
 </main>
+
 <script>
 const form = document.getElementById("form");
 const msg = document.getElementById("msg");
 const btn = document.getElementById("submit");
 
-function show(text, kind) {
-  msg.textContent = text;
-  msg.className = "msg " + (kind || "");
+function say(text, kind) { msg.textContent = text; msg.className = "msg " + (kind || ""); }
+
+if (new URLSearchParams(location.search).get("registered")) {
+  say("Account created. You can log in now.", "ok");
 }
 
-const params = new URLSearchParams(location.search);
-if (params.get("registered")) show("Account created. You can log in now.", "ok");
-if (params.get("email")) document.getElementById("email").value = params.get("email");
-
-form.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const email = form.username.value.trim();
-  const password = form.password.value;
-  if (!email || !password) return show("Enter your email and password.", "error");
-
-  btn.disabled = true;
-  show("Logging in...");
-  try {
-    const res = await fetch("/auth/login", {
+// POST /auth/login as JSON; if the auth service expects an OAuth2 form, retry as form data.
+async function login(username, password) {
+  let r = await fetch("/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password })
+  });
+  if (r.status === 415 || r.status === 422) {
+    r = await fetch("/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ username: email, password }),
+      body: new URLSearchParams({ username, password })
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.detail || "Login failed.");
-    localStorage.setItem("access_token", data.access_token);
-    show("Logged in as " + email + ".", "ok");
-    const next = params.get("next");
-    if (next && next.startsWith("/") && !next.startsWith("//")) location.href = next;
+  }
+  return r;
+}
+
+form.onsubmit = async (e) => {
+  e.preventDefault();
+  const username = form.username.value.trim();
+  const password = form.password.value;
+  if (!username || !password) { say("Enter your username and password.", "error"); return; }
+
+  btn.disabled = true; say("");
+  try {
+    const r = await login(username, password);
+    const data = await r.json().catch(() => null);
+    const token = data && (data.access_token || data.token);
+    if (!r.ok || !token) {
+      const detail = data && typeof data.detail === "string" ? data.detail : null;
+      throw new Error(detail || (r.status === 401 ? "Wrong username or password." : "Login failed (status " + r.status + ")."));
+    }
+    localStorage.setItem("token", token);
+    location.replace("/");
   } catch (err) {
-    show(err.message || "Could not reach the auth service.", "error");
+    say(err instanceof TypeError ? "Couldn’t reach the auth service." : err.message, "error");
   } finally {
     btn.disabled = false;
   }
-});
+};
 </script>
 </body>
 </html>

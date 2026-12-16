@@ -23,7 +23,12 @@ main{max-width:980px;margin:0 auto;padding:2rem 1.25rem 3rem}
 header{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem}
 h1{font:600 2.4rem/1.1 Georgia,"Times New Roman",serif;margin:0;letter-spacing:-.01em}
 .sub{color:var(--muted);margin:.35rem 0 0;max-width:46ch}
+.top{display:flex;flex-direction:column;align-items:flex-end;gap:.4rem}
 .status{display:flex;align-items:center;gap:.5rem;font-size:.9rem;color:var(--muted)}
+.account{font-size:.9rem;color:var(--muted)}
+.account a,.account button{color:var(--accent);background:none;border:0;padding:0;font:inherit;cursor:pointer;text-decoration:underline}
+.model{display:grid;grid-template-columns:7.5rem 1fr;align-items:center;gap:.75rem;margin:0 0 1.1rem}
+select{width:100%;padding:.35rem .4rem;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit}
 .dot{width:.6rem;height:.6rem;border-radius:50%;background:var(--muted)}
 .dot.on{background:var(--ok)} .dot.off{background:var(--bad)}
 .grid{display:grid;grid-template-columns:1.15fr 1fr;gap:1.25rem}
@@ -59,6 +64,8 @@ tr:last-child td{border-bottom:0}
 @media (max-width:760px){
   .grid{grid-template-columns:1fr}
   .field{grid-template-columns:6.5rem 1fr 4.2rem}
+  .model{grid-template-columns:6.5rem 1fr}
+  .top{align-items:flex-start}
   h1{font-size:2rem}
 }
 @media (prefers-reduced-motion: reduce){ .result svg{transition:none} }
@@ -71,12 +78,19 @@ tr:last-child td{border-bottom:0}
       <h1>Iris classifier</h1>
       <p class="sub">Set the four flower measurements and the model tells you which iris species it is.</p>
     </div>
-    <div class="status"><span class="dot" id="dot"></span><span id="statusText">Checking API…</span></div>
+    <div class="top">
+      <div class="account" id="account"></div>
+      <div class="status"><span class="dot" id="dot"></span><span id="statusText">Checking API…</span></div>
+    </div>
   </header>
 
   <div class="grid">
     <section class="panel" aria-labelledby="mTitle">
       <h2 id="mTitle">Measurements</h2>
+      <div class="model">
+        <label for="model">Model</label>
+        <select id="model"><option value="">Default model</option></select>
+      </div>
       <div class="presets" id="presets"></div>
       <div id="fields"></div>
       <button class="go" id="go" type="button">Predict species</button>
@@ -125,6 +139,63 @@ const FLOWER = '<svg viewBox="0 0 120 120" aria-hidden="true" fill="currentColor
   '<circle cx="60" cy="60" r="9" fill="var(--surface)"/></svg>';
 
 const $ = id => document.getElementById(id);
+
+// ── Auth ──────────────────────────────────────────────────────────
+const TOKEN_KEY = "token";
+const getToken = () => localStorage.getItem(TOKEN_KEY);
+
+function goToLogin() {
+  localStorage.removeItem(TOKEN_KEY);
+  location.replace("/login");
+}
+
+// fetch() wrapper: adds "Authorization: Bearer <token>" and sends the user
+// to /login when the API answers 401 or 403.
+async function apiFetch(url, options = {}) {
+  const headers = new Headers(options.headers || {});
+  const token = getToken();
+  if (token) headers.set("Authorization", "Bearer " + token);
+  const resp = await fetch(url, { ...options, headers });
+  if (resp.status === 401 || resp.status === 403) {
+    goToLogin();
+    throw new Error("Session expired. Redirecting to login…");
+  }
+  return resp;
+}
+
+function renderAccount() {
+  const box = $("account");
+  box.replaceChildren();
+  if (getToken()) {
+    const out = Object.assign(document.createElement("button"), { type: "button", textContent: "Log out" });
+    out.onclick = goToLogin;
+    box.append(out);
+  } else {
+    box.append(Object.assign(document.createElement("a"), { href: "/login", textContent: "Log in" }));
+  }
+}
+renderAccount();
+
+// ── Models ────────────────────────────────────────────────────────
+async function loadModels() {
+  const sel = $("model");
+  try {
+    const r = await apiFetch("/api/models");
+    if (!r.ok) throw new Error();
+    const data = await r.json();
+    const models = Array.isArray(data) ? data : (data.models || []);
+    sel.replaceChildren(new Option("Default model", ""));
+    models.forEach(m => {
+      const label = m.name + (m.version ? " v" + m.version : "") + (m.loaded ? " (loaded)" : "");
+      const opt = new Option(label, m.name);
+      if (m.version) opt.dataset.version = m.version;
+      if (m.file_exists === false) opt.disabled = true;
+      sel.append(opt);
+    });
+  } catch {
+    sel.replaceChildren(new Option("Default model (list unavailable)", ""));
+  }
+}
 const ranges = [], numbers = [];
 
 // Build the measurement inputs
@@ -173,7 +244,7 @@ showResult("No result yet", "Pick a preset or move the sliders, then press Predi
 // API status
 async function checkHealth() {
   try {
-    const r = await fetch("/api/health");
+    const r = await apiFetch("/api/health");
     if (!r.ok) throw new Error();
     $("dot").className = "dot on"; $("statusText").textContent = "API online";
   } catch {
@@ -192,7 +263,7 @@ async function loadHistory() {
   const body = $("history");
   body.replaceChildren();
   try {
-    const r = await fetch("/api/predictions?limit=10");
+    const r = await apiFetch("/api/predictions?limit=10");
     if (!r.ok) throw new Error();
     const rows = await r.json();
     if (!rows.length) {
@@ -231,10 +302,16 @@ $("go").onclick = async () => {
   }
   btn.disabled = true;
   try {
-    const resp = await fetch("/api/predict", {
+    const payload = { features };
+    const opt = $("model").selectedOptions[0];
+    if (opt && opt.value) {
+      payload.model_name = opt.value;
+      if (opt.dataset.version) payload.version = opt.dataset.version;
+    }
+    const resp = await apiFetch("/api/predict", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ features })
+      body: JSON.stringify(payload)
     });
     const data = await resp.json().catch(() => null);
     if (!resp.ok || !data) {
@@ -244,7 +321,8 @@ $("go").onclick = async () => {
       throw new Error(msg);
     }
     const sp = SPECIES[data.prediction] || { name: "Class " + data.prediction, color: null };
-    showResult(sp.name, "Answered in " + data.latency_ms + " ms and saved as prediction #" + data.id + ".", sp.color, false);
+    const by = data.model_name ? " by " + data.model_name + (data.model_version ? " v" + data.model_version : "") : "";
+    showResult(sp.name, "Answered" + by + " in " + data.latency_ms + " ms and saved as prediction #" + data.id + ".", sp.color, false);
     loadHistory();
     checkHealth();
   } catch (e) {
@@ -260,6 +338,7 @@ $("go").onclick = async () => {
 $("refresh").onclick = loadHistory;
 
 checkHealth();
+loadModels();
 loadHistory();
 </script>
 </body>
