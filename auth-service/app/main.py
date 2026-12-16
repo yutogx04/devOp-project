@@ -1,7 +1,9 @@
 import os
 from datetime import datetime, timedelta, timezone
 from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi.responses import FileResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import create_engine, Column, Integer, String, DateTime
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
@@ -38,6 +40,9 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 app = FastAPI(title="Auth Service")
 
+STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
 
 class RegisterRequest(BaseModel):
     email: EmailStr
@@ -66,6 +71,16 @@ def create_access_token(user_id: int, email: str) -> str:
 @app.get("/auth/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/login", include_in_schema=False)
+def login_page():
+    return FileResponse(os.path.join(STATIC_DIR, "login.html"))
+
+
+@app.get("/register", include_in_schema=False)
+def register_page():
+    return FileResponse(os.path.join(STATIC_DIR, "register.html"))
 
 
 @app.post("/auth/register", status_code=status.HTTP_201_CREATED)
