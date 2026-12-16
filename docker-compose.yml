@@ -42,7 +42,19 @@ services:
       retries: 3
     networks:
       - mlops-net
-
+  # ── GUI Service () ───────────────────────────────
+  gui:
+    build: ./gui
+    container_name: mlops-gui
+    restart: unless-stopped
+    environment:
+      API_URL: http://prediction-api:8000
+    ports:
+      - "60000:80"
+    depends_on:
+      - prediction-api
+    networks:
+      - mlops-net
   # ── Prediction API (REST gateway) ─────────────────────────────
   prediction-api:
     build:
