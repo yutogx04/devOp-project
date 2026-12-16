@@ -40,9 +40,6 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 app = FastAPI(title="Auth Service")
 
-STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-
 
 class RegisterRequest(BaseModel):
     email: EmailStr
@@ -73,16 +70,6 @@ def health():
     return {"status": "ok"}
 
 
-@app.get("/login", include_in_schema=False)
-def login_page():
-    return FileResponse(os.path.join(STATIC_DIR, "login.html"))
-
-
-@app.get("/register", include_in_schema=False)
-def register_page():
-    return FileResponse(os.path.join(STATIC_DIR, "register.html"))
-
-
 @app.post("/auth/register", status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     existing = db.query(User).filter(User.email == payload.email).first()
@@ -103,7 +90,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
 def login(
     form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)
 ):
-    user = db.query(User).filter(User.email == form_data.username).first()
+    user = db.query(User).filter(User.email == form_data.email).first()
     if not user or not pwd_context.verify(form_data.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -121,4 +108,3 @@ def me(token: str = Depends(oauth2_scheme)):
         return {"user_id": int(payload["sub"]), "email": payload["email"]}
     except (jwt.PyJWTError, KeyError, ValueError):
         raise HTTPException(status_code=401, detail="Invalid or expired token")
-
