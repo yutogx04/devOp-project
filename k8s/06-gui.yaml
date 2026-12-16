@@ -23,6 +23,8 @@ spec:
           env:
             - name: API_URL
               value: "http://prediction-api:8000"   # sans slash final
+            - name: AUTH_URL
+              value: "http://auth-service:8002"     # sans slash final
           readinessProbe:
             httpGet: { path: /, port: 80 }
             initialDelaySeconds: 5
