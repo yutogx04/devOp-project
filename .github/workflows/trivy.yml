@@ -22,6 +22,9 @@ jobs:
           - service: postgres
             context: registry
             image: postgres:16-alpine
+            # Upstream postgres:16-alpine ships /usr/local/bin/gosu built with Go 1.24.6;
+            # gosu only drops root privileges at startup and never uses crypto/tls.
+            skip_files: /usr/local/bin/gosu
           - service: auth-service
             context: auth-service
             image: local/mlops-auth-service:scan
@@ -57,4 +60,5 @@ jobs:
           vuln-type: os,library
           severity: CRITICAL,HIGH
           ignore-unfixed: true
+          skip-files: "${{ matrix.skip_files || '' }}"
           exit-code: "1"
