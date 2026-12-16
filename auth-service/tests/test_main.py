@@ -30,6 +30,6 @@ def test_register():
 
 def test_login():
     r = client.post(
-        "/auth/login", json={"email": "test@example.com", "password": "password"}
+        "/auth/login", json={"username": "test@example.com", "password": "password"}
     )
     assert r.status_code == 200
