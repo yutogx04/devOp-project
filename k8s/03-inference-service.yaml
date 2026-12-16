@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inference-service
+  labels:
+    app: inference-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: inference-service
+  template:
+    metadata:
+      labels:
+        app: inference-service
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8001"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: inference-service
+          image: yutogx04/mlops-inference-service:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8001
+          env:
+            - name: MODEL_PATH
+              valueFrom:
+                configMapKeyRef: { name: mlops-config, key: MODEL_PATH }
+            - name: MODEL_VERSION
+              valueFrom:
+                configMapKeyRef: { name: mlops-config, key: MODEL_VERSION }
+            - name: MODELS_DIR
+              valueFrom:
+                configMapKeyRef: { name: mlops-config, key: MODELS_DIR }
+            - name: DEFAULT_MODEL_NAME
+              valueFrom:
+                configMapKeyRef: { name: mlops-config, key: DEFAULT_MODEL_NAME }
+            - name: DEFAULT_MODEL_VERSION
+              valueFrom:
+                configMapKeyRef: { name: mlops-config, key: DEFAULT_MODEL_VERSION }
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: { name: mlops-secret, key: DATABASE_URL }
+          startupProbe:
+            httpGet: { path: /health, port: 8001 }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /health, port: 8001 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 8001 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inference-service     # same name as in docker-compose, so INFERENCE_URL is unchanged
+spec:
+  type: ClusterIP
+  selector:
+    app: inference-service
+  ports:
+    - port: 8001
+      targetPort: 8001

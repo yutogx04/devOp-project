@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in</title>
+<link rel="stylesheet" href="/static/auth.css">
+</head>
+<body>
+<main>
+  <h1>Log in</h1>
+  <p class="sub">Sign in to see your prediction history.</p>
+  <form class="panel" id="form" novalidate>
+    <label for="email">Email</label>
+    <input id="email" name="username" type="email" autocomplete="email" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button type="submit" id="submit">Log in</button>
+    <p class="msg" id="msg" role="status" aria-live="polite"></p>
+  </form>
+  <p class="alt">No account yet? <a href="/register">Create one</a></p>
+</main>
+<script>
+const form = document.getElementById("form");
+const msg = document.getElementById("msg");
+const btn = document.getElementById("submit");
+
+function show(text, kind) {
+  msg.textContent = text;
+  msg.className = "msg " + (kind || "");
+}
+
+const params = new URLSearchParams(location.search);
+if (params.get("registered")) show("Account created. You can log in now.", "ok");
+if (params.get("email")) document.getElementById("email").value = params.get("email");
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = form.username.value.trim();
+  const password = form.password.value;
+  if (!email || !password) return show("Enter your email and password.", "error");
+
+  btn.disabled = true;
+  show("Logging in...");
+  try {
+    const res = await fetch("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ username: email, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || "Login failed.");
+    localStorage.setItem("access_token", data.access_token);
+    show("Logged in as " + email + ".", "ok");
+    const next = params.get("next");
+    if (next && next.startsWith("/") && !next.startsWith("//")) location.href = next;
+  } catch (err) {
+    show(err.message || "Could not reach the auth service.", "error");
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

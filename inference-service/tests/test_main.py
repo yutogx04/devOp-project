@@ -1,27 +1,199 @@
-﻿from fastapi.testclient import TestClient
-from app.main import app
+﻿"""Unit and integration tests for inference-service endpoints and ModelFactory."""
 
-client = TestClient(app)
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+import joblib
+import numpy as np
+import pytest
+from sklearn.datasets import load_iris
+from sklearn.linear_model import LinearRegression, LogisticRegression
+
+from app import main as app_main
+from app.model_factory import (
+    ModelFactory,
+    ModelLoadError,
+    SklearnClassifierModel,
+    SklearnRegressorModel,
+    SqlModelRegistry,
+)
+
+client = TestClient(app_main.app)
+
+
+def _create_sample_artifacts(models_dir: Path) -> None:
+    features, target = load_iris(return_X_y=True)
+
+    clf = LogisticRegression(max_iter=300, random_state=42)
+    clf.fit(features, target)
+    clf_dir = models_dir / "iris_logreg" / "1.0.0"
+    clf_dir.mkdir(parents=True, exist_ok=True)
+    joblib.dump(clf, clf_dir / "model.joblib")
+
+    reg = LinearRegression()
+    reg_x = np.array([[1.0, 2.0], [2.0, 4.0], [3.0, 6.0], [4.0, 8.0]])
+    reg_y = np.array([3.0, 6.0, 9.0, 12.0])
+    reg.fit(reg_x, reg_y)
+    reg_dir = models_dir / "linreg" / "1.0.0"
+    reg_dir.mkdir(parents=True, exist_ok=True)
+    joblib.dump(reg, reg_dir / "model.joblib")
 
 
 def test_health():
-    r = client.get("/health")
-    assert r.status_code == 200
-    assert r.json() == {"status": "ok"}
+    """Verify liveness endpoint returns ok."""
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
 
 
 def test_model_info():
-    r = client.get("/model-info")
-    assert r.status_code == 200
-    assert r.json()["n_features"] == 4
+    """Verify default model metadata endpoint remains backward compatible."""
+    response = client.get("/model-info")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["n_features"] == 4
+    assert body["model"] == "RandomForestClassifier"
 
 
 def test_predict_valid():
-    r = client.post("/predict", json={"features": [5.1, 3.5, 1.4, 0.2]})
-    assert r.status_code == 200
-    assert r.json()["prediction"] in (0, 1, 2)
+    """Verify default prediction returns an Iris class index."""
+    response = client.post("/predict", json={"features": [5.1, 3.5, 1.4, 0.2]})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["prediction"] in (0, 1, 2)
+    assert body["model_name"] == "iris_rf"
 
 
 def test_predict_wrong_feature_count():
-    r = client.post("/predict", json={"features": [1.0, 2.0]})
-    assert r.status_code == 422
+    """Verify mismatched feature vector length returns HTTP 422."""
+    response = client.post("/predict", json={"features": [1.0, 2.0]})
+    assert response.status_code == 422
+
+
+def test_factory_selects_classifier_and_regressor(tmp_path: Path):
+    """Verify ModelFactory instantiates different subclasses for classifier vs regressor."""
+    _create_sample_artifacts(tmp_path)
+    factory = ModelFactory(
+        models_dir=str(tmp_path),
+        default_model_name="iris_logreg",
+        default_model_version="1.0.0",
+    )
+
+    classifier = factory.get_model("iris_logreg", "1.0.0")
+    assert isinstance(classifier, SklearnClassifierModel)
+    assert classifier.predict([5.1, 3.5, 1.4, 0.2]) in (0, 1, 2)
+
+    regressor = factory.get_model("linreg", "1.0.0")
+    assert isinstance(regressor, SklearnRegressorModel)
+    pred = regressor.predict([5.0, 10.0])
+    assert isinstance(pred, float)
+    assert abs(pred - 15.0) < 1e-5
+
+
+def test_factory_lazy_load_cache_and_unload(tmp_path: Path, monkeypatch):
+    """Verify dynamic on-demand load, listing, unload, and lazy reload via HTTP."""
+    _create_sample_artifacts(tmp_path)
+    db_path = tmp_path / "models.db"
+    registry = SqlModelRegistry(f"sqlite:///{db_path}")
+    temp_factory = ModelFactory(
+        models_dir=str(tmp_path),
+        default_model_name="iris_logreg",
+        default_model_version="1.0.0",
+        registry=registry,
+    )
+    temp_factory.sync_registry()
+    monkeypatch.setattr(app_main, "factory", temp_factory)
+
+    listing = client.get("/models")
+    assert listing.status_code == 200
+    models_by_name = {m["name"]: m for m in listing.json()["models"]}
+    assert models_by_name["iris_logreg"]["loaded"] is False
+    assert models_by_name["linreg"]["loaded"] is False
+
+    load_resp = client.post(
+        "/models/load",
+        json={"model_name": "iris_logreg", "version": "1.0.0"},
+    )
+    assert load_resp.status_code == 200
+    assert load_resp.json()["model"]["n_features"] == 4
+
+    after_load = {m["name"]: m for m in client.get("/models").json()["models"]}
+    assert after_load["iris_logreg"]["loaded"] is True
+
+    unload_resp = client.post(
+        "/models/unload",
+        json={"model_name": "iris_logreg", "version": "1.0.0"},
+    )
+    assert unload_resp.status_code == 200
+    assert unload_resp.json()["status"] == "unloaded"
+
+    pred_resp = client.post(
+        "/predict",
+        json={"features": [5.0, 10.0], "model_name": "linreg", "version": "1.0.0"},
+    )
+    assert pred_resp.status_code == 200
+    assert abs(pred_resp.json()["prediction"] - 15.0) < 1e-5
+
+
+def test_sql_metadata_mismatch_and_invalid_identifiers(tmp_path: Path, monkeypatch):
+    """Verify SQL n_features mismatch, missing model 404, and path traversal rejection."""
+    _create_sample_artifacts(tmp_path)
+    registry = SqlModelRegistry(f"sqlite:///{tmp_path / 'meta.db'}")
+    registry.upsert_metadata(
+        name="iris_logreg",
+        version="1.0.0",
+        n_features=99,
+        file_path=os.path.join("iris_logreg", "1.0.0", "model.joblib"),
+    )
+    temp_factory = ModelFactory(
+        models_dir=str(tmp_path),
+        default_model_name="iris_logreg",
+        default_model_version="1.0.0",
+        registry=registry,
+    )
+    monkeypatch.setattr(app_main, "factory", temp_factory)
+
+    with pytest.raises(ModelLoadError):
+        temp_factory.get_model("iris_logreg", "1.0.0")
+
+    missing = client.post(
+        "/predict",
+        json={"features": [1.0, 2.0], "model_name": "does_not_exist", "version": "1.0.0"},
+    )
+    assert missing.status_code == 404
+
+    traversal = client.post(
+        "/predict",
+        json={"features": [1.0, 2.0], "model_name": "../../etc/passwd", "version": "1.0.0"},
+    )
+    assert traversal.status_code == 400
+
+
+def test_register_model_endpoint(tmp_path: Path, monkeypatch):
+    """Verify explicit model registration records SQL metadata without loading eagerly."""
+    _create_sample_artifacts(tmp_path)
+    registry = SqlModelRegistry(f"sqlite:///{tmp_path / 'reg.db'}")
+    temp_factory = ModelFactory(
+        models_dir=str(tmp_path),
+        default_model_name="iris_logreg",
+        default_model_version="1.0.0",
+        registry=registry,
+    )
+    monkeypatch.setattr(app_main, "factory", temp_factory)
+
+    resp = client.post(
+        "/models/register",
+        json={"model_name": "linreg", "version": "1.0.0", "n_features": 2},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "registered"
+    assert body["model"]["id"] is not None
+    assert body["model"]["n_features"] == 2
+
+    listed = {m["name"]: m for m in client.get("/models").json()["models"]}
+    assert listed["linreg"]["loaded"] is False
+    assert listed["linreg"]["n_features"] == 2

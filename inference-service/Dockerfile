@@ -22,17 +22,28 @@ LABEL maintainer="Student3 – Database & Storage Engineer"
 # Non-root user for security
 RUN groupadd -r appuser && useradd -r -g appuser appuser
 
+# Install libpq for psycopg2
+RUN apt-get update && apt-get install -y --no-install-recommends libpq5 \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 # Copy installed packages from builder
 COPY --from=builder /install /usr/local
 
-# Copy application code and model
+# Copy application code, training script, and baseline model
 COPY app/ ./app/
 COPY model/ ./model/
+COPY train_model.py ./
+
+# Generate versioned model artifacts with the image's pinned scikit-learn
+RUN python train_model.py
 
 # Environment defaults
 ENV MODEL_PATH=/app/model/model.joblib \
+    MODELS_DIR=/app/model \
+    DEFAULT_MODEL_NAME=iris_rf \
+    DEFAULT_MODEL_VERSION=1.0.0 \
     MODEL_VERSION=1.0.0
 
 # Switch to non-root user

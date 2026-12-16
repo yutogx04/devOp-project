@@ -1,0 +1,40 @@
+# kube-prometheus-stack - lightweight settings for a local Minikube
+# helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace -f monitoring/values.yaml
+
+# Control-plane components that Minikube does not expose: disabled to avoid false "target down" alerts
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 30900
+  prometheusSpec:
+    retention: 2d
+    scrapeInterval: 30s
+    resources:
+      requests: { cpu: 100m, memory: 300Mi }
+      limits:   { memory: 1Gi }
+    # pick up every PrometheusRule / ServiceMonitor, not only the ones labelled for this release
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits:   { memory: 128Mi }
+
+grafana:
+  service:
+    type: NodePort
+    nodePort: 30300
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits:   { memory: 384Mi }

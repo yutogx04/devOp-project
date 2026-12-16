@@ -1,0 +1,19 @@
+Captures a faire (enregistre-les ici avec ces noms exacts, en PNG) :
+
+01-get-all.png               kubectl get pods,svc,pvc
+02-curl-predict.png          curl /health, /predict, /predictions
+03-swagger.png               navigateur sur $URL/docs
+04-communication.png         kubectl logs inference-service + requete psql
+05-scaling.png               2 pods Running + endpoints (2 IP) + logs des 2 pods
+06-recovery.png              kubectl get pods -w pendant le delete + events
+07-persistence.png           curl /predictions apres suppression du pod postgres
+08-jenkins-success.png       Jenkins : vue du pipeline, tous les stages verts
+09-jenkins-test-failed.png   Jenkins : Test rouge, stages suivants sautes
+10-rollout-new-tag.png       image avec le nouveau tag + rollout history
+11-kubectl-top.png           kubectl top pods + kubectl top nodes
+12-events.png                kubectl get events --sort-by=.lastTimestamp
+13-grafana-dashboard.png     Grafana, Namespace (Pods), namespace default
+14-prometheus-availability.png  Prometheus Graph, kube_deployment_status_replicas_available
+15-alert-firing.png          Prometheus /alerts, PredictionApiDown en Firing
+
+Outil de capture sur Fedora : touche Impr ecran, ou  gnome-screenshot -a
