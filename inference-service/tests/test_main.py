@@ -43,6 +43,42 @@ def _create_sample_artifacts(models_dir: Path) -> None:
     joblib.dump(reg, reg_dir / "model.joblib")
 
 
+def test_factory_uses_garage_defaults_for_minio_backend(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    settings = {}
+
+    class CapturingStore:
+        def __init__(self, **kwargs):
+            settings.update(kwargs)
+
+        def ensure_bucket(self):
+            pass
+
+    monkeypatch.setattr(app_main, "MODEL_STORAGE_BACKEND", "minio")
+    monkeypatch.setattr(app_main, "MODELS_DIR", str(tmp_path / "empty-models"))
+    monkeypatch.setattr(app_main, "MODEL_PATH", str(tmp_path / "missing-model.joblib"))
+    for key in (
+        "MINIO_ENDPOINT",
+        "MINIO_ACCESS_KEY",
+        "MINIO_SECRET_KEY",
+        "MINIO_BUCKET",
+        "MINIO_SECURE",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(app_main, "MinioModelStore", CapturingStore)
+
+    app_main.build_factory(database_url="")
+
+    assert settings == {
+        "endpoint": "garage:3900",
+        "access_key": "GK00000000000000000000000000000000",
+        "secret_key": "0000000000000000000000000000000000000000000000000000000000000000",
+        "bucket": "mlops-models",
+        "secure": False,
+    }
+
+
 def test_health():
     """Verify liveness endpoint returns ok."""
     response = client.get("/health")

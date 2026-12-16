@@ -35,9 +35,14 @@ def build_factory(database_url: str = DATABASE_URL) -> ModelFactory:
     artifact_store = None
     if MODEL_STORAGE_BACKEND == "minio":
         artifact_store = MinioModelStore(
-            endpoint=os.getenv("MINIO_ENDPOINT", "minio:9000"),
-            access_key=os.getenv("MINIO_ACCESS_KEY", "minioadmin"),
-            secret_key=os.getenv("MINIO_SECRET_KEY", "minioadmin"),
+            endpoint=os.getenv("MINIO_ENDPOINT", "garage:3900"),
+            access_key=os.getenv(
+                "MINIO_ACCESS_KEY", "GK00000000000000000000000000000000"
+            ),
+            secret_key=os.getenv(
+                "MINIO_SECRET_KEY",
+                "0000000000000000000000000000000000000000000000000000000000000000",
+            ),
             bucket=os.getenv("MINIO_BUCKET", "mlops-models"),
             secure=os.getenv("MINIO_SECURE", "false").strip().lower() == "true",
         )

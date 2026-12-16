@@ -353,7 +353,8 @@ class ModelFactory:
         cached_path = self.artifact_store.download(name, version)
         if cached_path is None:
             raise ModelLoadError(
-                f"Model artifact '{name}:{version}' was not available from MinIO after upload"
+                f"Model artifact '{name}:{version}' was not available from the "
+                "configured object store after upload"
             )
         return cached_path
 

@@ -58,7 +58,8 @@ class MinioModelStore:
             except HTTPError as exc:
                 if attempt == 29:
                     raise RuntimeError(
-                        f"MinIO endpoint unavailable while ensuring bucket '{self.bucket}'"
+                        "S3-compatible storage endpoint unavailable while ensuring "
+                        f"bucket '{self.bucket}'"
                     ) from exc
                 time.sleep(1)
 
