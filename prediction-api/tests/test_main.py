@@ -22,8 +22,13 @@ def test_health():
 
 
 def test_predict_is_stored(monkeypatch):
-    r = client.post(
-        "/auth/login", json={"email": "test@example.com", "password": "password"}
+    client.post(
+        "/auth/register",
+        json={"email": "test@example.com", "password": "password"},
+    )
+    client.post(
+        "/auth/login",
+        data={"username": "test@example.com", "password": "password"},
     )
     monkeypatch.setattr(main.httpx, "post", lambda *a, **k: FakeResponse())
     r = client.post("/predict", json={"features": [5.1, 3.5, 1.4, 0.2]})
@@ -36,8 +41,13 @@ def test_predict_is_stored(monkeypatch):
 
 
 def test_inference_service_down(monkeypatch):
-    r = client.post(
-        "/auth/login", json={"email": "test@example.com", "password": "password"}
+    client.post(
+        "/auth/register",
+        json={"email": "test@example.com", "password": "password"},
+    )
+    client.post(
+        "/auth/login",
+        data={"username": "test@example.com", "password": "password"},
     )
 
     def boom(*a, **k):
