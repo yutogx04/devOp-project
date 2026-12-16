@@ -21,6 +21,14 @@ bearer_scheme = HTTPBearer()
 
 class Features(BaseModel):
     features: list[float]
+    model_name: str | None = None
+    version: str | None = None
+
+
+class ModelLoadRequest(BaseModel):
+    model_name: str
+    version: str | None = None
+    force_reload: bool = False
 
 
 def get_current_user_id(credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)) -> int:
@@ -40,6 +48,43 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/models")
+def list_models():
+    try:
+        resp = httpx.get(f"{INFERENCE_URL}/models", timeout=10)
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=503, detail="Inference service unavailable"
+        ) from exc
+
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail="Inference service error")
+    return resp.json()
+
+
+@app.post("/models/load")
+def load_model(payload: ModelLoadRequest):
+    try:
+        resp = httpx.post(
+            f"{INFERENCE_URL}/models/load",
+            json=payload.model_dump(exclude_none=True),
+            timeout=10,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=503, detail="Inference service unavailable"
+        ) from exc
+
+    if resp.status_code in (400, 404, 422):
+        raise HTTPException(
+            status_code=resp.status_code,
+            detail=resp.json().get("detail", "Model load error"),
+        )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail="Inference service error")
+    return resp.json()
+
+
 @app.post("/predict")
 def predict(
     data: Features,
@@ -47,21 +92,35 @@ def predict(
     db: Session = Depends(get_db),
 ):
     start = time.perf_counter()
+    forward_payload: dict = {"features": data.features}
+    if data.model_name is not None:
+        forward_payload["model_name"] = data.model_name
+    if data.version is not None:
+        forward_payload["version"] = data.version
+
     try:
         resp = httpx.post(
             f"{INFERENCE_URL}/predict",
-            json={"features": data.features},
+            json=forward_payload,
             timeout=10,
         )
-    except httpx.RequestError:
-        raise HTTPException(status_code=503, detail="Inference service unavailable")
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=503, detail="Inference service unavailable"
+        ) from exc
 
     if resp.status_code == 422:
         raise HTTPException(status_code=422, detail="Invalid input features")
+    if resp.status_code in (400, 404):
+        raise HTTPException(
+            status_code=resp.status_code,
+            detail=resp.json().get("detail", "Model selection error"),
+        )
     if resp.status_code != 200:
         raise HTTPException(status_code=502, detail="Inference service error")
 
-    result = resp.json()["prediction"]
+    body = resp.json()
+    result = body["prediction"]
     latency_ms = (time.perf_counter() - start) * 1000
 
     record = Prediction(
@@ -78,6 +137,8 @@ def predict(
         "id": record.id,
         "user_id": record.user_id,
         "prediction": result,
+        "model_name": body.get("model_name") or data.model_name,
+        "model_version": body.get("model_version") or data.version,
         "latency_ms": round(latency_ms, 2),
     }
 
