@@ -1,0 +1,55 @@
+# Alerts for the MLOps application (namespace "default")
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: mlops-alerts
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: mlops-availability
+      rules:
+        - alert: PredictionApiDown
+          expr: kube_deployment_status_replicas_available{namespace="default", deployment="prediction-api"} < 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "prediction-api has no available replica"
+            description: "The public API is unavailable for more than 1 minute."
+
+        - alert: InferenceServiceDown
+          expr: kube_deployment_status_replicas_available{namespace="default", deployment="inference-service"} < 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "inference-service has no available replica"
+
+        - alert: PostgresDown
+          expr: kube_deployment_status_replicas_available{namespace="default", deployment="postgres"} < 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "postgres has no available replica"
+
+    - name: mlops-resources
+      rules:
+        - alert: PodHighMemory
+          expr: |
+            sum by (pod) (container_memory_working_set_bytes{namespace="default", container!=""})
+              / sum by (pod) (kube_pod_container_resource_limits{namespace="default", resource="memory"}) > 0.85
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{ $labels.pod }} uses more than 85% of its memory limit"
+
+        - alert: PodRestartingOften
+          expr: increase(kube_pod_container_status_restarts_total{namespace="default"}[10m]) > 2
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{ $labels.pod }} restarted more than twice in 10 minutes"
