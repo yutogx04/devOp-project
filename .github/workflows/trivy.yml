@@ -28,9 +28,9 @@ jobs:
           - service: inference-service
             context: inference-service
             image: local/mlops-inference-service:scan
-          - service: minio-server
-            context: minio-server
-            image: local/mlops-minio-server:scan
+          - service: garage
+            context: registry
+            image: dxflrs/garage:v2.6.0
           - service: prediction-api
             context: prediction-api
             image: local/mlops-prediction-api:scan
@@ -44,13 +44,14 @@ jobs:
         if: matrix.context != 'registry'
         run: docker build --pull --tag "${{ matrix.image }}" "./${{ matrix.context }}"
 
-      - name: Pull base service image
+      - name: Pull registry image
         if: matrix.context == 'registry'
         run: docker pull "${{ matrix.image }}"
 
       - name: Scan image with Trivy
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          version: v0.77.0
           image-ref: "${{ matrix.image }}"
           format: table
           vuln-type: os,library

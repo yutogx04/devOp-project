@@ -14,7 +14,11 @@ RUN pip install \
 
 FROM python:3.12-slim
 
-RUN groupadd -r appuser && useradd -r -g appuser appuser
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -r appuser \
+    && useradd -r -g appuser appuser
 
 WORKDIR /app
 COPY --from=builder /install /usr/local

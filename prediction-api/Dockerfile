@@ -23,7 +23,9 @@ LABEL maintainer="Student3 – Database & Storage Engineer"
 RUN groupadd -r appuser && useradd -r -g appuser appuser
 
 # Install libpq for psycopg2
-RUN apt-get update && apt-get install -y --no-install-recommends libpq5 \
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends libpq5 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

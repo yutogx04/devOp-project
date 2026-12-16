@@ -1,4 +1,6 @@
-FROM nginx:1.27-alpine
+FROM nginx:stable-alpine
+
+RUN apk upgrade --no-cache
 
 # Only substitute our own variables so nginx's $uri, $host, ... stay untouched
 ENV NGINX_ENVSUBST_FILTER="^(API_URL|AUTH_URL)$"
