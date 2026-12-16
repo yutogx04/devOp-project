@@ -5,6 +5,8 @@ os.environ["DATABASE_URL"] = "sqlite:///./test.db"
 
 from fastapi.testclient import TestClient
 from app import main
+from app.database import SessionLocal
+from app.models import Model, Prediction
 
 client = TestClient(main.app)
 
@@ -95,3 +97,41 @@ def test_list_models_proxy(monkeypatch):
     assert r.status_code == 200
     assert len(r.json()["models"]) == 1
     assert r.json()["models"][0]["name"] == "iris_rf"
+
+
+def test_predict_links_model_metadata(monkeypatch):
+    model_name = "prediction-fk-test"
+    with SessionLocal() as db:
+        model = Model(name=model_name, version="1.0.0")
+        db.add(model)
+        db.commit()
+        db.refresh(model)
+        model_id = model.id
+
+    class ModelResponse:
+        status_code = 200
+
+        def json(self):
+            return {
+                "prediction": 1,
+                "model_name": model_name,
+                "model_version": "1.0.0",
+            }
+
+    monkeypatch.setattr(main.httpx, "post", lambda *a, **k: ModelResponse())
+    response = client.post("/predict", json={"features": [5.1, 3.5, 1.4, 0.2]})
+    assert response.status_code == 200
+    assert response.json()["model_id"] == model_id
+
+    with SessionLocal() as db:
+        stored = db.query(Prediction).filter(Prediction.id == response.json()["id"]).one()
+        assert stored.model_id == model_id
+        db.delete(stored)
+        db.delete(db.query(Model).filter(Model.id == model_id).one())
+        db.commit()
+
+
+def test_metrics_endpoint():
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    assert "ml_predictions_total" in response.text
