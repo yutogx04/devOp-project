@@ -9,10 +9,10 @@
 <body>
 <main class="card">
   <h1>Create account</h1>
-  <p class="sub">Pick a username and a password.</p>
+  <p class="sub">Enter your email and pick a password.</p>
   <form id="form" novalidate>
-    <label for="username">Username</label>
-    <input id="username" name="username" autocomplete="username" required>
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" autocomplete="email" required>
     <label for="password">Password</label>
     <input id="password" name="password" type="password" autocomplete="new-password" required minlength="6">
     <label for="confirm">Confirm password</label>
@@ -32,9 +32,10 @@ function say(text, kind) { msg.textContent = text; msg.className = "msg " + (kin
 
 form.onsubmit = async (e) => {
   e.preventDefault();
-  const username = form.username.value.trim();
+  const email = form.email.value.trim();
   const password = form.password.value;
-  if (!username || !password) { say("Fill in all fields.", "error"); return; }
+  if (!email || !password) { say("Fill in all fields.", "error"); return; }
+  if (!form.email.checkValidity()) { say("Enter a valid email address.", "error"); return; }
   if (password.length < 6) { say("Password must be at least 6 characters.", "error"); return; }
   if (password !== form.confirm.value) { say("Passwords don’t match.", "error"); return; }
 
@@ -43,7 +44,7 @@ form.onsubmit = async (e) => {
     const r = await fetch("/auth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password })
+      body: JSON.stringify({ email, password })
     });
     const data = await r.json().catch(() => null);
     if (!r.ok) {

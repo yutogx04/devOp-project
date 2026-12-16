@@ -11,8 +11,8 @@
   <h1>Log in</h1>
   <p class="sub">Sign in to use the Iris classifier.</p>
   <form id="form" novalidate>
-    <label for="username">Username</label>
-    <input id="username" name="username" autocomplete="username" required>
+    <label for="username">Email</label>
+    <input id="username" name="username" type="email" autocomplete="email" required>
     <label for="password">Password</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required>
     <button id="submit" type="submit">Log in</button>
@@ -53,7 +53,7 @@ form.onsubmit = async (e) => {
   e.preventDefault();
   const username = form.username.value.trim();
   const password = form.password.value;
-  if (!username || !password) { say("Enter your username and password.", "error"); return; }
+  if (!username || !password) { say("Enter your email and password.", "error"); return; }
 
   btn.disabled = true; say("");
   try {
@@ -62,7 +62,7 @@ form.onsubmit = async (e) => {
     const token = data && (data.access_token || data.token);
     if (!r.ok || !token) {
       const detail = data && typeof data.detail === "string" ? data.detail : null;
-      throw new Error(detail || (r.status === 401 ? "Wrong username or password." : "Login failed (status " + r.status + ")."));
+      throw new Error(detail || (r.status === 401 ? "Wrong email or password." : "Login failed (status " + r.status + ")."));
     }
     localStorage.setItem("token", token);
     location.replace("/");
