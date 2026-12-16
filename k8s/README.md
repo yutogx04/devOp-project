@@ -12,14 +12,45 @@ The Secret is NOT stored in Git. Create it once (choose your own password):
 ```bash
 kubectl create secret generic mlops-secret \
   --from-literal=POSTGRES_PASSWORD='<password>' \
-  --from-literal=DATABASE_URL='postgresql://mlops:<password>@postgres:5432/mlops_db'
+  --from-literal=DATABASE_URL='postgresql://mlops:<password>@postgres:5432/mlops_db' \
+  --from-literal=JWT_SECRET_KEY="$(openssl rand -hex 32)"
 ```
+If the password contains special characters (for example `@`), URL-encode it in
+`DATABASE_URL` (`@` becomes `%40`).
+
 Then:
 ```bash
 kubectl apply -f k8s/
 kubectl get pods,svc,pvc,configmap,secret
 kubectl rollout status deployment/prediction-api
 ```
+
+Manifests: `00-configmap.yaml` (config and `01-init.sql`), `02-postgres.yaml`,
+`03-inference-service.yaml`, `04-prediction-api.yaml`, `05-auth-service.yaml`,
+`06-gui.yaml`, and `secret.yaml.example` (template only).
+
+### JWT_SECRET_KEY
+`mlops-secret` contains `JWT_SECRET_KEY`. It is read by **auth-service** (which signs the
+tokens) and by **prediction-api** (which verifies them), and it must be **identical** in
+both. Without it, prediction-api falls back to a development default
+(`dev-secret-change-me`) and rejects tokens issued by auth-service.
+
+Add the key to an existing Secret, then restart the services that use it:
+```bash
+kubectl patch secret mlops-secret -p "{\"stringData\":{\"JWT_SECRET_KEY\":\"$(openssl rand -hex 32)\"}}"
+kubectl rollout restart deployment/prediction-api deployment/auth-service
+```
+
+### Database initialization
+The `01-init.sql` script in `postgres-init` only runs when the Postgres volume is empty
+(first start). After changing the schema, either migrate the existing database by hand
+(`ALTER TABLE ...`) or delete the PVC to start from scratch:
+```bash
+kubectl delete -f k8s/ --ignore-not-found
+kubectl delete pvc postgres-pvc
+kubectl apply -f k8s/
+```
+Deleting the PVC erases all data.
 
 ## 3. Demo checklist
 
@@ -31,6 +62,13 @@ curl -X POST <url>/predict -H 'Content-Type: application/json' -d '{"features":[
 curl <url>/predictions
 # Swagger UI: <url>/docs
 ```
+
+**Web interface (GUI)**
+```bash
+minikube service gui --url                     # e.g. http://192.168.49.2:30081
+```
+The GUI proxies `/api/` to prediction-api (`API_URL`) and the authentication routes to
+auth-service (`AUTH_URL`). Both variables are set in `06-gui.yaml` without a trailing slash.
 
 **Service-to-service communication** (prediction-api -> inference-service -> postgres)
 ```bash
